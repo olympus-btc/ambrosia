@@ -50,6 +50,7 @@ import pos.ambrosia.services.VapidKeyService
 import pos.ambrosia.services.VapidKeys
 import java.io.File
 import java.security.KeyStore
+import java.security.SecureRandom
 import kotlin.system.exitProcess
 
 val userHome = System.getProperty("user.home")
@@ -82,6 +83,12 @@ fun scheduleProcessRestart() {
         runningEmbeddedServer?.stopSuspend()
         exitProcess(0)
     }
+}
+
+private fun generateBackupEncryptionKey(): String {
+    val keyBytes = ByteArray(32)
+    SecureRandom().nextBytes(keyBytes)
+    return keyBytes.joinToString("") { "%02x".format(it) }
 }
 
 fun computePhoenixdWebhookUrl(
@@ -199,6 +206,18 @@ class Ambrosia : CliktCommand() {
                     ambrosiaConfFileSink.writeString("\nkeystore-password=$generatedKeystorePassword")
                 }
                 generatedKeystorePassword
+            }
+        val backupEncryptionKey by
+            option(
+                "--backup-encryption-key",
+                help = "Encryption key for unattended backup exports",
+                envvar = EnvVars.AMBROSIA_BACKUP_KEY,
+            ).defaultLazy {
+                val generatedKey = generateBackupEncryptionKey()
+                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use {
+                    it.writeString("\nbackup-encryption-key=$generatedKey")
+                }
+                generatedKey
             }
         val nwcUri by
             option(
@@ -323,6 +342,7 @@ class Ambrosia : CliktCommand() {
             ensureNwcUriPersisted()
             ensurePhoenixdPasswordPersisted()
             ensurePhoenixdWebhookSecretPersisted()
+            ensureBackupEncryptionKeyGenerated()
             val (keyStore, storePassword, privateKeyPassword) = ensureKeyStore()
 
             val server =
@@ -523,6 +543,10 @@ class Ambrosia : CliktCommand() {
         if (daemonOptions.phoenixdWebhookSecret.isBlank()) return
 
         SecretsStore.setSecret("phoenixd-webhook-secret", daemonOptions.phoenixdWebhookSecret)
+    }
+
+    private fun ensureBackupEncryptionKeyGenerated() {
+        options.backupEncryptionKey
     }
 
     private fun readEnvironmentVapidKeysOrNull(): VapidKeys? {
