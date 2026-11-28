@@ -8,6 +8,7 @@ import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -18,7 +19,9 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.ByteReadChannel
@@ -28,12 +31,16 @@ import pos.ambrosia.logger
 import pos.ambrosia.models.BackupProgressPhase
 import pos.ambrosia.models.BackupUploadResponse
 import pos.ambrosia.models.RolePassword
+import pos.ambrosia.models.UpdateBackupAutomationRequest
 import pos.ambrosia.scheduleProcessRestart
 import pos.ambrosia.services.AuthService
+import pos.ambrosia.services.BackupAutomationScheduler
+import pos.ambrosia.services.BackupAutomationService
 import pos.ambrosia.services.BackupService
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.TokenService
 import pos.ambrosia.utils.InvalidCredentialsException
+import pos.ambrosia.utils.authorizePermission
 import pos.ambrosia.utils.canRestartSelf
 import pos.ambrosia.utils.isLocalPhoenixd
 import java.nio.file.Files
@@ -49,10 +56,14 @@ fun Application.configureBackup() {
     val backupService = BackupService()
     val configService = ConfigService()
     val tokenService = TokenService(environment)
+    val backupAutomationService = BackupAutomationService()
+
+    val backupAutomationScheduler = BackupAutomationScheduler.createIfSupported(this, backupService)
+    monitor.subscribe(ApplicationStopping) { backupAutomationScheduler?.stop() }
 
     routing {
         route("/backup") {
-            backup(authService, backupService, configService, tokenService)
+            backup(authService, backupService, configService, tokenService, backupAutomationService)
         }
     }
 }
@@ -62,6 +73,7 @@ fun Route.backup(
     backupService: BackupService,
     configService: ConfigService,
     tokenService: TokenService,
+    backupAutomationService: BackupAutomationService,
 ) {
     authenticate("auth-jwt-wallet") {
         post("/progress-token") {
@@ -192,6 +204,23 @@ fun Route.backup(
             } finally {
                 temporaryBackupFile?.let { Files.deleteIfExists(it) }
                 formFields["operationId"]?.let { BackupProgressNotifier.unregister(it) }
+            }
+        }
+    }
+
+    authorizePermission("settings_update") {
+        route("/automation") {
+            get {
+                call.respond(HttpStatusCode.OK, backupAutomationService.getStatus())
+            }
+            put {
+                val updateRequest = call.receive<UpdateBackupAutomationRequest>()
+                if (updateRequest.cadenceDays <= 0) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("message" to "cadenceDays must be positive"))
+                    return@put
+                }
+                val status = backupAutomationService.updateSettings(updateRequest.enabled, updateRequest.cadenceDays)
+                call.respond(HttpStatusCode.OK, status)
             }
         }
     }

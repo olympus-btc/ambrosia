@@ -546,7 +546,7 @@ class Ambrosia : CliktCommand() {
     }
 
     private fun ensureBackupEncryptionKeyGenerated() {
-        options.backupEncryptionKey
+        daemonOptions.backupEncryptionKey
     }
 
     private fun readEnvironmentVapidKeysOrNull(): VapidKeys? {

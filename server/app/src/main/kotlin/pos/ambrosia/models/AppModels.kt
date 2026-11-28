@@ -1449,3 +1449,18 @@ object BackupProgressPhase {
     const val UPLOADING = "uploading"
     const val EXTRACTING = "extracting"
 }
+
+@Serializable
+data class BackupAutomationStatus(
+    val enabled: Boolean,
+    val cadenceDays: Int,
+    val lastSuccessfulBackupAt: Long?,
+    val lastAttemptAt: Long?,
+    val lastFailureReason: String?,
+)
+
+@Serializable
+data class UpdateBackupAutomationRequest(
+    val enabled: Boolean,
+    val cadenceDays: Int,
+)
