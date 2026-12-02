@@ -3,7 +3,7 @@
 import { Button, Card, CardBody, Progress } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
-import { formatSats } from "../utils/formatters";
+import { formatSats, formatSatsAsFiat } from "../utils/formatters";
 
 const CHANNEL_STATE_NORMAL = "NORMAL";
 
@@ -42,8 +42,41 @@ function ChannelStateLabel({ state }) {
   );
 }
 
-export function ChannelCard({ channel, index, onClose }) {
+function ChannelFiatAmount({ amountFiat }) {
+  if (!amountFiat) return null;
+
+  return <span className="block text-xs text-forest">{amountFiat}</span>;
+}
+
+function ChannelAmountRow({ label, amountSat, amountFiat }) {
   const walletTranslations = useTranslations("wallet");
+
+  return (
+    <div className="flex justify-between gap-3 text-sm">
+      <span className="text-forest">{label}</span>
+      <div className="text-right whitespace-nowrap">
+        <span className="block font-medium">
+          {formatSats(amountSat)} {walletTranslations("nodeInfo.sats")}
+        </span>
+        <ChannelFiatAmount amountFiat={amountFiat} />
+      </div>
+    </div>
+  );
+}
+
+export function ChannelCard({ channel, index, onClose, currentRate, currencyAcronym, locale }) {
+  const walletTranslations = useTranslations("wallet");
+
+  const formatChannelAmountAsFiat = (amountSat) => formatSatsAsFiat({
+    amountSat,
+    currentRate,
+    currencyAcronym,
+    locale,
+  });
+
+  const localBalanceFiat = formatChannelAmountAsFiat(channel.balanceSat);
+  const totalCapacityFiat = formatChannelAmountAsFiat(channel.capacitySat);
+  const inboundLiquidityFiat = formatChannelAmountAsFiat(channel.inboundLiquiditySat);
 
   return (
     <Card className="border" shadow="none">
@@ -57,26 +90,25 @@ export function ChannelCard({ channel, index, onClose }) {
           </div>
           <div className="flex items-start gap-3">
             <div className="text-right">
+              <p className="text-sm text-forest">{walletTranslations("nodeInfo.balanceSat")}</p>
               <p className="font-bold text-deep">
                 {formatSats(channel.balanceSat)} {walletTranslations("nodeInfo.sats")}
               </p>
-              <p className="text-sm text-forest">{walletTranslations("nodeInfo.balanceSat")}</p>
+              <ChannelFiatAmount amountFiat={localBalanceFiat} />
             </div>
           </div>
         </div>
         <div className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-forest">{walletTranslations("nodeInfo.capacitySat")}</span>
-            <span className="font-medium">
-              {formatSats(channel.capacitySat)} {walletTranslations("nodeInfo.sats")}
-            </span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-forest">{walletTranslations("nodeInfo.inboundLiquidity")}</span>
-            <span className="font-medium">
-              {formatSats(channel.inboundLiquiditySat)} {walletTranslations("nodeInfo.sats")}
-            </span>
-          </div>
+          <ChannelAmountRow
+            label={walletTranslations("nodeInfo.capacitySat")}
+            amountSat={channel.capacitySat}
+            amountFiat={totalCapacityFiat}
+          />
+          <ChannelAmountRow
+            label={walletTranslations("nodeInfo.inboundLiquidity")}
+            amountSat={channel.inboundLiquiditySat}
+            amountFiat={inboundLiquidityFiat}
+          />
           {channel.balanceSat != null && channel.capacitySat != null && (
             <Progress
               aria-label={walletTranslations("closeChannel.balanceSummaryLabel")}

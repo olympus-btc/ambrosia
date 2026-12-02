@@ -58,6 +58,9 @@ export function NodeInfo({ info, balance, onRefresh, currentRate, currencyAcrony
                   channel={channel}
                   index={index}
                   onClose={handleOpenCloseModal}
+                  currentRate={currentRate}
+                  currencyAcronym={currencyAcronym}
+                  locale={locale}
                 />
               ))}
             </div>
