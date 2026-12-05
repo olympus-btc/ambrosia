@@ -7,7 +7,7 @@ export function EmployeeSelect({ employees, selectedUser, onSelect }) {
   return (
     <Select
       label={pinLoginTranslations("selectLabel")}
-      value={selectedUser}
+      selectedKeys={selectedUser ? [selectedUser] : []}
       onChange={(e) => onSelect(e.target.value)}
       placeholder={pinLoginTranslations("selectPlaceholder")}
       aria-label={pinLoginTranslations("selectLabel")}
