@@ -11,9 +11,10 @@ import { getPublicUsers } from "@/services/authService";
 import PinLogin from "../PinLogin";
 
 jest.mock("../EmployeeSelect", () => ({
-  EmployeeSelect: ({ employees, onSelect }) => (
+  EmployeeSelect: ({ employees, selectedUser, onSelect }) => (
     <div>
       <label>selectLabel</label>
+      <span data-testid="selected-user">{selectedUser}</span>
       {employees.length > 0
         ? employees.map((employee) => (
           <button key={employee.id} onClick={() => onSelect(employee.id)}>{employee.name}</button>
@@ -78,6 +79,41 @@ describe("PinLogin", () => {
     expect(getPublicUsers).toHaveBeenCalledWith();
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
+  });
+
+  it("preselects the only employee and logs in without choosing from the list", async () => {
+    getPublicUsers.mockResolvedValue([{ id: "1", name: "Alice", role: "cashier" }]);
+    mockLogin.mockResolvedValue({});
+
+    await renderPinLogin();
+
+    expect(screen.getByTestId("selected-user")).toHaveTextContent("1");
+
+    for (const digit of ["1", "2", "3", "4", "5", "6"]) {
+      fireEvent.keyDown(window, { key: digit });
+    }
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Enter" });
+    });
+
+    expect(mockLogin).toHaveBeenCalledWith({ name: "Alice", pin: "123456" });
+    expect(screen.getByTestId("selected-user")).toHaveTextContent("1");
+  });
+
+  it("does not preselect an employee when there are several", async () => {
+    await renderPinLogin();
+
+    expect(screen.getByTestId("selected-user")).toBeEmptyDOMElement();
+
+    for (const digit of ["1", "2", "3", "4", "5", "6"]) {
+      fireEvent.keyDown(window, { key: digit });
+    }
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Enter" });
+    });
+
+    expect(mockLogin).not.toHaveBeenCalled();
+    expect(screen.getByText("errorMessages.selectEmployee")).toBeInTheDocument();
   });
 
   it("shows no-employees message when API returns empty array", async () => {
