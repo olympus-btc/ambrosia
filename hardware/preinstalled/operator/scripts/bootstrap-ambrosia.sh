@@ -12,13 +12,11 @@
 #   1. Installs Ambrosia server + client + phoenixd via the upstream install.sh
 #   2. Installs Caddy and writes a hostname-aware reverse-proxy Caddyfile
 #   3. Installs the Wi-Fi captive-portal service + binary, enables it
-#   4. Drops the EFF wordlist at ~/scripts/ so Ambrosia first-boot doesn't
-#      need internet
-#   5. Writes stub phoenix.conf + ambrosia.conf (auto-liquidity off, http
+#   4. Writes stub phoenix.conf + ambrosia.conf (auto-liquidity off, http
 #      bound to 127.0.0.1)
-#   6. Saves the kermés Wi-Fi as a NetworkManager auto-connect profile
-#   7. Disables the system dnsmasq (conflicts with the captive portal)
-#   8. Adds 127.0.1.1 <hostname>.local to /etc/hosts so local SSR fetches
+#   5. Saves the kermés Wi-Fi as a NetworkManager auto-connect profile
+#   6. Disables the system dnsmasq (conflicts with the captive portal)
+#   7. Adds 127.0.1.1 <hostname>.local to /etc/hosts so local SSR fetches
 #      in the Next.js middleware resolve correctly
 #
 # After this finishes, shut down the Pi, move the SD card to your laptop,
@@ -33,9 +31,6 @@
 #   --kermes-ssid <name>      Wi-Fi SSID to pre-save as auto-connect
 #   --kermes-password <pw>    WPA password for the above
 #   --ambrosia-tag <vX.Y.Z>   Ambrosia release tag (default: latest release)
-#   --wordlist <path>         Path to eff_large_wordlist.txt on your laptop
-#                             (default: sibling ambrosia checkout at
-#                              ~/code/ambrosia/scripts/eff_large_wordlist.txt)
 #   --skip-caddy              Don't install/configure Caddy
 #   --skip-portal             Don't install the Wi-Fi captive-portal
 #   --skip-wifi               Don't save the kermés Wi-Fi profile
@@ -56,13 +51,12 @@ USER_NAME=""
 KERMES_SSID=""
 KERMES_PW=""
 AMBROSIA_TAG=""
-WORDLIST="$HOME/code/ambrosia/scripts/eff_large_wordlist.txt"
 SKIP_CADDY=0
 SKIP_PORTAL=0
 SKIP_WIFI=0
 NO_CONFIRM=0
 
-usage() { sed -n '2,40p' "$0" | sed 's|^# *||'; exit "${1:-0}"; }
+usage() { sed -n '2,37p' "$0" | sed 's|^# *||'; exit "${1:-0}"; }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -71,7 +65,6 @@ while [[ $# -gt 0 ]]; do
         --kermes-ssid)      KERMES_SSID="$2"; shift 2 ;;
         --kermes-password)  KERMES_PW="$2"; shift 2 ;;
         --ambrosia-tag)     AMBROSIA_TAG="$2"; shift 2 ;;
-        --wordlist)         WORDLIST="$2"; shift 2 ;;
         --skip-caddy)       SKIP_CADDY=1; shift ;;
         --skip-portal)      SKIP_PORTAL=1; shift ;;
         --skip-wifi)        SKIP_WIFI=1; shift ;;
@@ -122,7 +115,6 @@ About to bootstrap ${HOST} with:
   Caddy:           $([[ $SKIP_CADDY -eq 0 ]] && echo yes || echo SKIP)
   Wi-Fi portal:    $([[ $SKIP_PORTAL -eq 0 ]] && echo yes || echo SKIP)
   Kermés Wi-Fi:    $([[ $SKIP_WIFI -eq 0 ]] && echo "$KERMES_SSID" || echo SKIP)
-  Wordlist:        ${WORDLIST}
 
 This will install packages, enable services, and write config files on the Pi.
 Press Enter to continue, Ctrl+C to abort.
@@ -140,15 +132,6 @@ banner "Writing stub configs"
 $SSH "mkdir -p ~/.phoenix ~/.Ambrosia-POS && \
      printf 'auto-liquidity=off\nmax-mining-fee=5000\n' > ~/.phoenix/phoenix.conf && \
      printf 'http-bind-ip=127.0.0.1\nhttp-bind-port=9154\n' > ~/.Ambrosia-POS/ambrosia.conf"
-
-banner "Copying EFF wordlist"
-if [[ ! -f "$WORDLIST" ]]; then
-    echo "Wordlist not found at $WORDLIST" >&2
-    echo "Point --wordlist at eff_large_wordlist.txt from the ambrosia repo." >&2
-    exit 1
-fi
-scp -q -o BatchMode=yes "$WORDLIST" "${USER_NAME}@${HOST}:/tmp/eff_large_wordlist.txt"
-$SSH "mkdir -p ~/scripts && mv -f /tmp/eff_large_wordlist.txt ~/scripts/"
 
 if [[ $SKIP_CADDY -eq 0 ]]; then
     banner "Installing Caddy + writing Caddyfile"

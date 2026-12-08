@@ -47,6 +47,7 @@ dependencies {
 
     implementation(libs.clikt)
     implementation(libs.lightning.kmp)
+    implementation(libs.bitcoin.kmp)
     implementation(libs.nostrino)
     implementation(libs.okio)
 
