@@ -163,6 +163,25 @@ class ConfigServiceTest {
         }
 
     @Test
+    fun `updateConfig persists a non-default lightning invoice expiry`() =
+        runBlocking {
+            service.updateConfig(
+                Config(
+                    businessType = "freelancer",
+                    businessName = "Test Freelancer",
+                    businessAddress = null,
+                    businessPhone = null,
+                    businessEmail = null,
+                    businessTaxId = null,
+                    businessLogoUrl = null,
+                    lightningInvoiceExpiryDays = 30,
+                ),
+            )
+
+            assertEquals(30, service.getConfig()?.lightningInvoiceExpiryDays)
+        }
+
+    @Test
     fun `getConfiguredZoneId returns the configured timezone`() =
         runBlocking {
             service.updateConfig(

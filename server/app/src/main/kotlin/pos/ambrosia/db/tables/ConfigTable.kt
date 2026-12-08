@@ -5,6 +5,7 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 import org.jetbrains.exposed.v1.dao.IntEntity
 import org.jetbrains.exposed.v1.dao.IntEntityClass
+import pos.ambrosia.utils.LightningInvoiceExpiry
 
 object ConfigTable : IntIdTable("config") {
     val businessType = varchar("business_type", 20).default("restaurant")
@@ -22,6 +23,7 @@ object ConfigTable : IntIdTable("config") {
     val customTipDefaultType = text("custom_tip_default_type").default("percentage")
     val priceStep = double("price_step").default(0.01)
     val dailySessionResetHour = integer("daily_session_reset_hour").default(6)
+    val lightningInvoiceExpiryDays = integer("lightning_invoice_expiry_days").default(LightningInvoiceExpiry.DEFAULT_DAYS)
 }
 
 class ConfigEntity(
@@ -44,4 +46,5 @@ class ConfigEntity(
     var customTipDefaultType by ConfigTable.customTipDefaultType
     var priceStep by ConfigTable.priceStep
     var dailySessionResetHour by ConfigTable.dailySessionResetHour
+    var lightningInvoiceExpiryDays by ConfigTable.lightningInvoiceExpiryDays
 }
