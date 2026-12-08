@@ -1,0 +1,132 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { GenerateInvoiceModal } from "../GenerateInvoiceModal";
+
+jest.mock("next-intl", () => ({
+  useTranslations: () => (translationKey) => translationKey,
+}));
+
+jest.mock("@/components/hooks/useBitcoinPrice", () => ({
+  useBitcoinPrice: () => ({ currentRate: 47183, isLoading: false }),
+}));
+
+jest.mock("@heroui/react", () => ({
+  Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button" }) => (
+    <button type={buttonType} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
+  ),
+  DateRangePicker: ({
+    label: periodRangeLabel,
+    value: periodRangeValue,
+    onChange: onPeriodRangeChange,
+  }) => (
+    <input
+      aria-label={periodRangeLabel}
+      value={periodRangeValue ? `${periodRangeValue.start}/${periodRangeValue.end}` : ""}
+      onChange={(periodRangeChangeEvent) => {
+        const [periodStart, periodEnd] = periodRangeChangeEvent.target.value.split("/");
+        const { parseDate: parseCalendarDate } = jest.requireActual("@internationalized/date");
+        onPeriodRangeChange(
+          periodStart && periodEnd ? { start: parseCalendarDate(periodStart), end: parseCalendarDate(periodEnd) } : null,
+        );
+      }}
+    />
+  ),
+  Modal: ({ children: modalContent, isOpen }) => (isOpen ? <div role="dialog">{modalContent}</div> : null),
+  ModalBody: ({ children: modalBodyContent }) => <div>{modalBodyContent}</div>,
+  ModalContent: ({ children: modalSections }) => <div>{modalSections}</div>,
+  ModalFooter: ({ children: modalFooterActions }) => <div>{modalFooterActions}</div>,
+  ModalHeader: ({ children: modalTitle }) => <h2>{modalTitle}</h2>,
+  Select: ({ label: selectLabel, children: selectOptions, selectedKeys: selectedOptionKeys }) => (
+    <select aria-label={selectLabel} value={selectedOptionKeys?.[0] ?? ""} onChange={() => {}}>
+      {[].concat(selectOptions).flat().map((selectOption) => (
+        <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
+      ))}
+    </select>
+  ),
+  SelectItem: ({ children: selectOptionLabel }) => selectOptionLabel,
+}));
+
+const lightningClient = { id: "client-alice", name: "Alice", paymentMethod: "lightning", currencyId: "currency-usd" };
+const currencies = [{ id: "currency-usd", acronym: "USD" }];
+const invoicePreview = { lineItems: [], totalCents: 10000, currencyAcronym: "USD" };
+
+function renderGenerateInvoiceModal() {
+  const onPreview = jest.fn().mockResolvedValue(invoicePreview);
+  render(
+    <GenerateInvoiceModal
+      clients={[lightningClient]}
+      currencies={currencies}
+      isOpen
+      onClose={jest.fn()}
+      onPreview={onPreview}
+      onSubmit={jest.fn().mockResolvedValue({})}
+      payoutAccounts={[]}
+    />,
+  );
+  return { onPreview };
+}
+
+function selectBillingPeriod(billingPeriodRange) {
+  fireEvent.change(screen.getByLabelText("generate.periodLabel"), { target: { value: billingPeriodRange } });
+}
+
+describe("GenerateInvoiceModal billing period", () => {
+  it("asks for the billing period with a single date range picker", () => {
+    renderGenerateInvoiceModal();
+
+    expect(screen.getByLabelText("generate.periodLabel")).toBeInTheDocument();
+    expect(screen.queryByLabelText("generate.periodStartLabel")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("generate.periodEndLabel")).not.toBeInTheDocument();
+  });
+
+  it("keeps the preview disabled until a billing period is selected", () => {
+    renderGenerateInvoiceModal();
+
+    expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeDisabled();
+
+    selectBillingPeriod("2026-11-30/2026-12-04");
+
+    expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeEnabled();
+  });
+
+  it("sends the selected billing period as the invoice period start and end", async () => {
+    const { onPreview } = renderGenerateInvoiceModal();
+
+    selectBillingPeriod("2026-11-30/2026-12-04");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+
+    await waitFor(() => {
+      expect(onPreview).toHaveBeenCalledWith(expect.objectContaining({
+        clientId: "client-alice",
+        periodStart: "2026-11-30",
+        periodEnd: "2026-12-04",
+      }));
+    });
+  });
+
+  it("clears the preview when the billing period changes", async () => {
+    renderGenerateInvoiceModal();
+
+    selectBillingPeriod("2026-11-30/2026-12-04");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+    expect(screen.getByText("generate.previewTitle")).toBeInTheDocument();
+
+    selectBillingPeriod("2026-12-07/2026-12-11");
+
+    expect(screen.queryByText("generate.previewTitle")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeEnabled();
+  });
+
+  it("disables the preview again when the billing period is cleared", () => {
+    renderGenerateInvoiceModal();
+
+    selectBillingPeriod("2026-11-30/2026-12-04");
+    selectBillingPeriod("");
+
+    expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeDisabled();
+  });
+});
