@@ -2,6 +2,7 @@
 
 import {
   Button,
+  Chip,
   Modal,
   ModalBody,
   ModalContent,
@@ -21,6 +22,7 @@ import {
   formatInvoicePeriod,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
+import { formatLightningInvoiceExpiresAt, isLightningInvoiceExpired } from "./lightningInvoiceExpiry";
 
 function DetailRow({ label, value }) {
   return (
@@ -52,6 +54,28 @@ function BankPaymentDetails({ invoice }) {
   );
 }
 
+function LightningInvoiceExpiryStatus({ invoice }) {
+  const invoiceTranslations = useTranslations("freelanceInvoices");
+
+  if (!invoice?.lightningInvoiceExpiresAt) return null;
+
+  if (isLightningInvoiceExpired(invoice)) {
+    return (
+      <Chip color="danger" size="sm" variant="flat">
+        {invoiceTranslations("lightningExpired")}
+      </Chip>
+    );
+  }
+
+  return (
+    <p className="text-xs text-gray-500">
+      {invoiceTranslations("lightningExpiresOn", {
+        expiresAt: formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt),
+      })}
+    </p>
+  );
+}
+
 function LightningPaymentDetails({ invoice }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
 
@@ -59,7 +83,10 @@ function LightningPaymentDetails({ invoice }) {
 
   return (
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-      <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
+        <LightningInvoiceExpiryStatus invoice={invoice} />
+      </div>
       <p className="text-xs font-mono bg-gray-100 rounded p-2 break-all">{invoice.bolt11}</p>
     </div>
   );
@@ -91,6 +118,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
         noLineItems: invoiceTranslations("document.noLineItems"),
         bankDetails: invoiceTranslations("bankDetails"),
         lightningDetails: invoiceTranslations("lightningDetails"),
+        lightningValidUntil: invoiceTranslations("lightningValidUntil"),
         accountHolder: invoiceTranslations("accountHolder"),
         bankName: invoiceTranslations("bankName"),
         accountNumber: invoiceTranslations("accountNumber"),
