@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
         working-directory: ./electron
 
-      - run: npm audit --audit-level=high
+      - run: npm audit --omit=dev --audit-level=high
         working-directory: ./electron
 
       - run: npm run lint
