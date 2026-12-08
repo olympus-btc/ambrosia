@@ -26,6 +26,8 @@ import {
   getInvoiceClientPaymentMethod,
 } from "./invoiceFormatters";
 
+const GENERATE_INVOICE_FORM_ID = "generate-invoice-form";
+
 const EMPTY_INVOICE_FORM = {
   clientId: "",
   periodStart: "",
@@ -190,7 +192,7 @@ export function GenerateInvoiceModal({
       <ModalContent>
         <ModalHeader>{invoiceTranslations("generate.title")}</ModalHeader>
         <ModalBody>
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form id={GENERATE_INVOICE_FORM_ID} className="space-y-4" onSubmit={handleSubmit}>
             <Select
               label={invoiceTranslations("generate.clientLabel")}
               selectedKeys={invoiceForm.clientId ? [invoiceForm.clientId] : []}
@@ -308,31 +310,31 @@ export function GenerateInvoiceModal({
                 </div>
               </div>
             )}
-
-            <ModalFooter className="flex justify-between p-0 my-4">
-              <Button
-                variant="bordered"
-                type="button"
-                className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                onPress={onClose}
-                isDisabled={isSubmitting}
-              >
-                {invoiceTranslations("generate.cancelButton")}
-              </Button>
-              <Button
-                color="primary"
-                className="bg-green-800"
-                type="submit"
-                isDisabled={isSubmitting || isPreviewing || !canSubmit}
-                isLoading={isSubmitting || isPreviewing}
-              >
-                {invoicePreview
-                  ? invoiceTranslations("generate.submitButton")
-                  : invoiceTranslations("generate.previewButton")}
-              </Button>
-            </ModalFooter>
           </form>
         </ModalBody>
+        <ModalFooter className="flex justify-between">
+          <Button
+            variant="bordered"
+            type="button"
+            className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            onPress={onClose}
+            isDisabled={isSubmitting}
+          >
+            {invoiceTranslations("generate.cancelButton")}
+          </Button>
+          <Button
+            color="primary"
+            className="bg-green-800"
+            type="submit"
+            form={GENERATE_INVOICE_FORM_ID}
+            isDisabled={isSubmitting || isPreviewing || !canSubmit}
+            isLoading={isSubmitting || isPreviewing}
+          >
+            {invoicePreview
+              ? invoiceTranslations("generate.submitButton")
+              : invoiceTranslations("generate.previewButton")}
+          </Button>
+        </ModalFooter>
       </ModalContent>
     </Modal>
   );
