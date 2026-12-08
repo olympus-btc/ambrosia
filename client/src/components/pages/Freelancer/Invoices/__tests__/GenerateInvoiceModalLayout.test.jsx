@@ -10,6 +10,8 @@ jest.mock("@/components/hooks/useBitcoinPrice", () => ({
   useBitcoinPrice: () => ({ currentRate: 47183, isLoading: false }),
 }));
 
+let mockRenderedModalProps;
+
 jest.mock("@heroui/react", () => ({
   Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button", form: formIdentifier }) => (
     <button type={buttonType} form={formIdentifier} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
@@ -26,7 +28,10 @@ jest.mock("@heroui/react", () => ({
       />
     );
   },
-  Modal: ({ children: modalContent, isOpen }) => (isOpen ? <div role="dialog">{modalContent}</div> : null),
+  Modal: ({ children: modalContent, isOpen, ...modalProps }) => {
+    mockRenderedModalProps = modalProps;
+    return isOpen ? <div role="dialog">{modalContent}</div> : null;
+  },
   ModalBody: ({ children: modalBodyContent }) => <section aria-label="modal body">{modalBodyContent}</section>,
   ModalContent: ({ children: modalSections }) => <div>{modalSections}</div>,
   ModalFooter: ({ children: modalFooterActions }) => <footer>{modalFooterActions}</footer>,
@@ -81,6 +86,30 @@ function selectBillingPeriod() {
 }
 
 describe("GenerateInvoiceModal layout", () => {
+  it("caps the modal to the viewport without scrolling the whole modal", () => {
+    renderGenerateInvoiceModal();
+
+    expect(mockRenderedModalProps.scrollBehavior).toBeUndefined();
+    expect(mockRenderedModalProps.classNames.base).toContain("max-h-[90dvh]");
+    expect(mockRenderedModalProps.classNames.body).toContain("min-h-0");
+  });
+
+  it("scrolls only the preview line items and keeps the preview title and total visible", async () => {
+    renderGenerateInvoiceModal();
+
+    selectBillingPeriod();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+
+    const previewLineItemList = await screen.findByRole("list", { name: "generate.previewTitle" });
+
+    expect(previewLineItemList).toHaveClass("min-h-0", "overflow-y-auto");
+    expect(within(previewLineItemList).getAllByRole("listitem")).toHaveLength(PREVIEW_LINE_ITEM_COUNT);
+    expect(previewLineItemList).not.toContainElement(screen.getByText("generate.previewTitle"));
+    expect(previewLineItemList).not.toContainElement(screen.getByText("total"));
+  });
+
   it("keeps the footer actions outside the modal body", () => {
     renderGenerateInvoiceModal();
 

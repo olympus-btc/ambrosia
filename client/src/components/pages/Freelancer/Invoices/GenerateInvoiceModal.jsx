@@ -186,13 +186,14 @@ export function GenerateInvoiceModal({
       classNames={{
         backdrop: "backdrop-blur-xs bg-white/10",
         wrapper: "items-start h-auto",
-        base: "my-auto overflow-hidden",
+        base: "my-auto max-h-[90dvh] overflow-hidden",
+        body: "min-h-0",
       }}
     >
       <ModalContent>
         <ModalHeader>{invoiceTranslations("generate.title")}</ModalHeader>
         <ModalBody>
-          <form id={GENERATE_INVOICE_FORM_ID} className="space-y-4" onSubmit={handleSubmit}>
+          <form id={GENERATE_INVOICE_FORM_ID} className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={handleSubmit}>
             <Select
               label={invoiceTranslations("generate.clientLabel")}
               selectedKeys={invoiceForm.clientId ? [invoiceForm.clientId] : []}
@@ -281,7 +282,7 @@ export function GenerateInvoiceModal({
             </div>
 
             {invoicePreview && (
-              <div className="rounded-lg border border-gray-200 overflow-hidden">
+              <div className="flex min-h-0 flex-col rounded-lg border border-gray-200 overflow-hidden">
                 <div className="bg-gray-50 px-3 py-2">
                   <p className="text-sm font-semibold text-gray-800">
                     {invoiceTranslations("generate.previewTitle")}
@@ -290,9 +291,13 @@ export function GenerateInvoiceModal({
                     {invoiceTranslations("generate.previewSubtitle")}
                   </p>
                 </div>
-                <div className="divide-y divide-gray-100">
+                <div
+                  role="list"
+                  aria-label={invoiceTranslations("generate.previewTitle")}
+                  className="min-h-0 overflow-y-auto divide-y divide-gray-100"
+                >
                   {invoicePreview.lineItems.map((previewLineItem) => (
-                    <div key={`${previewLineItem.projectId}-${previewLineItem.taskId}`} className="grid grid-cols-[1fr_72px_88px] gap-2 px-3 py-2 text-sm">
+                    <div role="listitem" key={`${previewLineItem.projectId}-${previewLineItem.taskId}`} className="grid grid-cols-[1fr_72px_88px] gap-2 px-3 py-2 text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{previewLineItem.projectName}</p>
                         <p className="truncate text-xs text-gray-500">{previewLineItem.taskName}</p>
