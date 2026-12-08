@@ -916,6 +916,7 @@ data class CreateFreelanceInvoiceRequest(
     val payoutAccountId: String? = null,
     val exchangeRate: Double? = null,
     val exchangeRateCurrency: String? = null,
+    val lightningInvoiceExpiryDays: Int? = null,
 ) {
     init {
         requireMaxLength(exchangeRateCurrency, 10, "exchangeRateCurrency")
@@ -983,6 +984,7 @@ data class FreelanceInvoiceResponse(
     val paymentMethod: String,
     val paymentHash: String? = null,
     val bolt11: String? = null,
+    val lightningInvoiceExpiresAt: Long? = null,
     val createdAt: String,
     val lineItems: List<FreelanceInvoiceLineItemResponse> = emptyList(),
 )

@@ -23,6 +23,8 @@ class FakeLightningBackend(
 ) : LightningBackend {
     var closed = false
         private set
+    var lastCreateInvoiceRequest: CreateInvoiceRequest? = null
+        private set
 
     override suspend fun getNodeInfo(): NodeInfo =
         NodeInfo(nodeId = label, channels = emptyList(), chain = "test", blockHeight = 0, version = label)
@@ -31,8 +33,10 @@ class FakeLightningBackend(
 
     override suspend fun getSeed(): String = label
 
-    override suspend fun createInvoice(request: CreateInvoiceRequest): CreateInvoiceResponse =
-        CreateInvoiceResponse(amountSat = request.amountSat, paymentHash = label, serialized = label)
+    override suspend fun createInvoice(request: CreateInvoiceRequest): CreateInvoiceResponse {
+        lastCreateInvoiceRequest = request
+        return CreateInvoiceResponse(amountSat = request.amountSat, paymentHash = label, serialized = label)
+    }
 
     override suspend fun createOffer(request: CreateOffer): String = label
 

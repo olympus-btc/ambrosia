@@ -19,9 +19,11 @@ import pos.ambrosia.db.tables.PaymentMethodEntity
 import pos.ambrosia.db.tables.PaymentsTable
 import pos.ambrosia.db.tables.TimeEntriesTable
 import pos.ambrosia.db.tables.TimeEntryEntity
+import pos.ambrosia.models.Config
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
+import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.FreelanceInvoiceService
 import pos.ambrosia.services.WalletRateService
 import pos.ambrosia.utils.ExposedTestDb
@@ -273,6 +275,89 @@ class FreelanceInvoiceServiceTest {
         assertEquals(50_000, walletRateByPaymentHash.getValue("freelance-payment-hash").exchangeRateAtPayment.toInt())
         assertEquals("USD", walletRateByPaymentHash.getValue("freelance-payment-hash").exchangeRateCurrency)
     }
+
+    @Test
+    fun `creates lightning invoice with the requested expiry`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(
+                lightningInvoiceRequest(clientId = clientId, lightningInvoiceExpiryDays = 14),
+            )
+        }
+
+        assertEquals(14 * 86_400L, fakeLightningBackend.lastCreateInvoiceRequest?.expirySeconds)
+    }
+
+    @Test
+    fun `creates lightning invoice with the configured expiry when none is requested`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        ConfigService().updateConfig(
+            Config(
+                businessType = "freelancer",
+                businessName = "Alice Freelance",
+                businessAddress = null,
+                businessPhone = null,
+                businessEmail = null,
+                businessTaxId = null,
+                businessLogoUrl = null,
+                lightningInvoiceExpiryDays = 30,
+            ),
+        )
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals(30 * 86_400L, fakeLightningBackend.lastCreateInvoiceRequest?.expirySeconds)
+    }
+
+    @Test
+    fun `creates lightning invoice with the default expiry when nothing is configured`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals(7 * 86_400L, fakeLightningBackend.lastCreateInvoiceRequest?.expirySeconds)
+    }
+
+    @Test
+    fun `rejects lightning invoice with an unsupported expiry`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+
+        assertFailsWith<InvalidTimeEntryException> {
+            runBlocking {
+                freelanceInvoiceService.createDraftInvoice(
+                    lightningInvoiceRequest(clientId = clientId, lightningInvoiceExpiryDays = 90),
+                )
+            }
+        }
+        assertNull(fakeLightningBackend.lastCreateInvoiceRequest)
+    }
+
+    private fun seedLightningClientWithBillableTimeEntry(): String {
+        val currencyId = ExposedTestDb.seedCurrency("USD")
+        val clientId = ExposedTestDb.seedFreelanceClient(currencyId = currencyId, paymentMethod = "lightning")
+        val projectId = ExposedTestDb.seedFreelanceProject(clientId = clientId, hourlyRateCents = 10_000)
+        val taskId = ExposedTestDb.seedTask("Development")
+        ExposedTestDb.seedTimeEntry(projectId, taskId, entryDate = "2026-08-19", durationMinutes = 60)
+        return clientId
+    }
+
+    private fun lightningInvoiceRequest(
+        clientId: String,
+        lightningInvoiceExpiryDays: Int? = null,
+    ): CreateFreelanceInvoiceRequest =
+        CreateFreelanceInvoiceRequest(
+            clientId = clientId,
+            periodStart = "2026-08-17",
+            periodEnd = "2026-08-23",
+            exchangeRate = 50_000.0,
+            exchangeRateCurrency = "USD",
+            lightningInvoiceExpiryDays = lightningInvoiceExpiryDays,
+        )
 
     @Test
     fun `registers bank invoice payment as partial then paid`() {
