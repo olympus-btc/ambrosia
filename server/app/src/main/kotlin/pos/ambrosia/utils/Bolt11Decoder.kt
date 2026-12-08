@@ -43,6 +43,17 @@ object Bolt11Decoder {
         }
     }
 
+    fun extractExpiresAtMillis(invoice: String?): Long? {
+        if (invoice.isNullOrBlank()) return null
+        return try {
+            val parsedInvoice = Bolt11Invoice.read(invoice).get()
+            val expirySeconds = parsedInvoice.expirySeconds ?: Bolt11Invoice.DEFAULT_EXPIRY_SECONDS.toLong()
+            (parsedInvoice.timestampSeconds + expirySeconds) * 1000
+        } catch (exception: Exception) {
+            null
+        }
+    }
+
     fun extractPaymentHash(invoice: String?): String? {
         if (invoice.isNullOrBlank()) return null
         return try {
