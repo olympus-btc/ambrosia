@@ -14,3 +14,20 @@ export function formatFiat({
     return `${currencyAcronym || "USD"} ${fiatAmount.toFixed(2)}`;
   }
 }
+
+const SATOSHIS_PER_BTC = 100_000_000;
+
+export function formatSatsAsFiat({
+  amountSat,
+  currentRate,
+  currencyAcronym,
+  locale,
+}) {
+  if (amountSat == null || currentRate == null) return null;
+
+  return formatFiat({
+    fiatAmount: (amountSat / SATOSHIS_PER_BTC) * currentRate,
+    currencyAcronym,
+    locale,
+  });
+}

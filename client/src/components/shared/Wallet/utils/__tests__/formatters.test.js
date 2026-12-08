@@ -1,4 +1,4 @@
-import { formatFiat, formatSats } from "../formatters";
+import { formatFiat, formatSats, formatSatsAsFiat } from "../formatters";
 
 describe("formatSats", () => {
   it("formats numbers with thousand separators", () => {
@@ -55,5 +55,43 @@ describe("formatFiat", () => {
       currencyAcronym: "INVALID",
       locale: "en-US",
     })).toBe("INVALID 12.50");
+  });
+});
+
+describe("formatSatsAsFiat", () => {
+  it("converts sats to fiat using the current rate, currency and locale", () => {
+    expect(formatSatsAsFiat({
+      amountSat: 80000,
+      currentRate: 45000,
+      currencyAcronym: "USD",
+      locale: "en-US",
+    })).toBe("$36.00");
+  });
+
+  it("reflects a different currency and locale", () => {
+    expect(formatSatsAsFiat({
+      amountSat: 80000,
+      currentRate: 900000,
+      currencyAcronym: "MXN",
+      locale: "es-MX",
+    })).toMatch(/720\.00/);
+  });
+
+  it("returns null when the current rate is not available", () => {
+    expect(formatSatsAsFiat({
+      amountSat: 80000,
+      currentRate: null,
+      currencyAcronym: "USD",
+      locale: "en-US",
+    })).toBeNull();
+  });
+
+  it("returns null when the amount is null", () => {
+    expect(formatSatsAsFiat({
+      amountSat: null,
+      currentRate: 45000,
+      currencyAcronym: "USD",
+      locale: "en-US",
+    })).toBeNull();
   });
 });
