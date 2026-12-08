@@ -33,6 +33,10 @@ const EMPTY_INVOICE_FORM = {
   payoutAccountId: "",
 };
 
+const PERIOD_CALENDAR_CLASS_NAMES = {
+  cellButton: "data-[today=true]:ring-2 data-[today=true]:ring-primary data-[today=true]:font-semibold",
+};
+
 function toPeriodRangeValue(periodStart, periodEnd) {
   if (!periodStart || !periodEnd) return null;
   try {
@@ -203,6 +207,7 @@ export function GenerateInvoiceModal({
               label={invoiceTranslations("generate.periodLabel")}
               aria-label={invoiceTranslations("generate.periodLabel")}
               value={toPeriodRangeValue(invoiceForm.periodStart, invoiceForm.periodEnd)}
+              calendarProps={{ classNames: PERIOD_CALENDAR_CLASS_NAMES }}
               isRequired
               errorMessage={(periodValidation) => (
                 periodValidation.validationDetails?.valueMissing

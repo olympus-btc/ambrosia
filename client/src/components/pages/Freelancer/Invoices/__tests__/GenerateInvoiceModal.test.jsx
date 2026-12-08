@@ -11,6 +11,7 @@ jest.mock("@/components/hooks/useBitcoinPrice", () => ({
 }));
 
 let mockRenderedPeriodErrorMessage;
+let mockRenderedPeriodCalendarProps;
 
 jest.mock("@heroui/react", () => ({
   Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button" }) => (
@@ -21,8 +22,10 @@ jest.mock("@heroui/react", () => ({
     value: periodRangeValue,
     onChange: onPeriodRangeChange,
     errorMessage: periodErrorMessage,
+    calendarProps: periodCalendarProps,
   }) => {
     mockRenderedPeriodErrorMessage = periodErrorMessage;
+    mockRenderedPeriodCalendarProps = periodCalendarProps;
     return (
       <input
         aria-label={periodRangeLabel}
@@ -149,6 +152,12 @@ describe("GenerateInvoiceModal billing period", () => {
     });
 
     expect(pickerValidationMessage).toBe("La fecha de fin no puede ser anterior a la de inicio.");
+  });
+
+  it("highlights today in the billing period calendar", () => {
+    renderGenerateInvoiceModal();
+
+    expect(mockRenderedPeriodCalendarProps.classNames.cellButton).toContain("data-[today=true]:ring-primary");
   });
 
   it("disables the preview again when the billing period is cleared", () => {
