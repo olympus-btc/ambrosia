@@ -34,6 +34,7 @@ jest.mock("@components/shared/Settings/Seed", () => mockSettingsCard("Seed"));
 jest.mock("@components/shared/Settings/System/SystemCard", () => mockSettingsCard("SystemCard"));
 jest.mock("@components/shared/Settings/Tutorials", () => mockSettingsCard("Tutorials"));
 jest.mock("../FreelancerInfo", () => mockSettingsCard("FreelancerInfo"));
+jest.mock("../LightningInvoiceExpiry", () => mockSettingsCard("LightningInvoiceExpiryCard"));
 jest.mock("../PayoutAccounts", () => mockSettingsCard("PayoutAccounts"));
 
 function mockRole({ isAdmin = false, canReadPayoutAccounts = false } = {}) {
@@ -102,6 +103,13 @@ describe("FreelancerSettings", () => {
     expect(screen.getByTestId("FreelancerInfo")).toBeInTheDocument();
     expect(renderedCardProps("Currency")).toEqual({});
     expect(screen.getByTestId("QRUrl")).toBeInTheDocument();
+  });
+
+  it("shows the Lightning invoice payment term in the business tab", () => {
+    mockRole();
+    render(<FreelancerSettings />);
+
+    expect(screen.getByTestId("LightningInvoiceExpiryCard")).toBeInTheDocument();
   });
 
   it("shows only the seed tour from the timesheet in the help tab", async () => {
