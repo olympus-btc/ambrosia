@@ -204,6 +204,11 @@ export function GenerateInvoiceModal({
               aria-label={invoiceTranslations("generate.periodLabel")}
               value={toPeriodRangeValue(invoiceForm.periodStart, invoiceForm.periodEnd)}
               isRequired
+              errorMessage={(periodValidation) => (
+                periodValidation.validationDetails?.valueMissing
+                  ? invoiceTranslations("generate.periodRequired")
+                  : periodValidation.validationErrors.join(" ")
+              )}
               onChange={(selectedPeriodRange) => {
                 updateInvoiceForm({
                   periodStart: selectedPeriodRange?.start?.toString() ?? "",

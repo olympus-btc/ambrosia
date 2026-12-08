@@ -42,6 +42,7 @@ const freelanceInvoicesEn = {
       title: "Generate invoice",
       clientLabel: "Client",
       periodLabel: "Billing period",
+      periodRequired: "Select the billing period.",
       payoutAccountLabel: "Bank payout account",
       payoutAccountError: "A bank payout account is required.",
       unnamedPayoutAccount: "Bank payout account",

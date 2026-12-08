@@ -10,6 +10,8 @@ jest.mock("@/components/hooks/useBitcoinPrice", () => ({
   useBitcoinPrice: () => ({ currentRate: 47183, isLoading: false }),
 }));
 
+let mockRenderedPeriodErrorMessage;
+
 jest.mock("@heroui/react", () => ({
   Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button" }) => (
     <button type={buttonType} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
@@ -18,19 +20,23 @@ jest.mock("@heroui/react", () => ({
     label: periodRangeLabel,
     value: periodRangeValue,
     onChange: onPeriodRangeChange,
-  }) => (
-    <input
-      aria-label={periodRangeLabel}
-      value={periodRangeValue ? `${periodRangeValue.start}/${periodRangeValue.end}` : ""}
-      onChange={(periodRangeChangeEvent) => {
-        const [periodStart, periodEnd] = periodRangeChangeEvent.target.value.split("/");
-        const { parseDate: parseCalendarDate } = jest.requireActual("@internationalized/date");
-        onPeriodRangeChange(
-          periodStart && periodEnd ? { start: parseCalendarDate(periodStart), end: parseCalendarDate(periodEnd) } : null,
-        );
-      }}
-    />
-  ),
+    errorMessage: periodErrorMessage,
+  }) => {
+    mockRenderedPeriodErrorMessage = periodErrorMessage;
+    return (
+      <input
+        aria-label={periodRangeLabel}
+        value={periodRangeValue ? `${periodRangeValue.start}/${periodRangeValue.end}` : ""}
+        onChange={(periodRangeChangeEvent) => {
+          const [periodStart, periodEnd] = periodRangeChangeEvent.target.value.split("/");
+          const { parseDate: parseCalendarDate } = jest.requireActual("@internationalized/date");
+          onPeriodRangeChange(
+            periodStart && periodEnd ? { start: parseCalendarDate(periodStart), end: parseCalendarDate(periodEnd) } : null,
+          );
+        }}
+      />
+    );
+  },
   Modal: ({ children: modalContent, isOpen }) => (isOpen ? <div role="dialog">{modalContent}</div> : null),
   ModalBody: ({ children: modalBodyContent }) => <div>{modalBodyContent}</div>,
   ModalContent: ({ children: modalSections }) => <div>{modalSections}</div>,
@@ -119,6 +125,30 @@ describe("GenerateInvoiceModal billing period", () => {
 
     expect(screen.queryByText("generate.previewTitle")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeEnabled();
+  });
+
+  it("shows a translated message instead of the browser one when the billing period is missing", () => {
+    renderGenerateInvoiceModal();
+
+    const missingPeriodMessage = mockRenderedPeriodErrorMessage({
+      isInvalid: true,
+      validationDetails: { valueMissing: true },
+      validationErrors: ["Please fill out this field."],
+    });
+
+    expect(missingPeriodMessage).toBe("generate.periodRequired");
+  });
+
+  it("keeps the picker validation message for other billing period errors", () => {
+    renderGenerateInvoiceModal();
+
+    const pickerValidationMessage = mockRenderedPeriodErrorMessage({
+      isInvalid: true,
+      validationDetails: { valueMissing: false, customError: true },
+      validationErrors: ["La fecha de fin no puede ser anterior a la de inicio."],
+    });
+
+    expect(pickerValidationMessage).toBe("La fecha de fin no puede ser anterior a la de inicio.");
   });
 
   it("disables the preview again when the billing period is cleared", () => {

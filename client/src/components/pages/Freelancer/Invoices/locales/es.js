@@ -42,6 +42,7 @@ const freelanceInvoicesEs = {
       title: "Generar factura",
       clientLabel: "Cliente",
       periodLabel: "Periodo de facturación",
+      periodRequired: "Selecciona el periodo de facturación.",
       payoutAccountLabel: "Cuenta bancaria de pago",
       payoutAccountError: "Se requiere una cuenta bancaria de pago.",
       unnamedPayoutAccount: "Cuenta bancaria de pago",
