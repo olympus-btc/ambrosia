@@ -127,7 +127,7 @@ AuthProvider               // user authentication state and session
   → ConfigurationsProvider // business config and logo
     → TurnProvider         // open/close shift management
       → I18nProvider       // next-intl, merges all page locale files flat
-        → HeroUIProvider   // component library theming
+        → LocalizedHeroUIProvider // component library theming, receives the app language as its locale
 ```
 
 Providers are mounted in `src/app/layout.jsx`. Each provider is colocated with its context and hook under `src/providers/`.
