@@ -64,7 +64,7 @@ jest.mock("@heroui/react", () => ({
         value={selectedOptionKeys?.[0] ?? ""}
         onChange={(selectChangeEvent) => onSelectOptionChange(new Set([selectChangeEvent.target.value]))}
       >
-        {[].concat(selectOptions).flat().map((selectOption) => (
+        {selectOptions.map((selectOption) => (
           <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
         ))}
       </select>
