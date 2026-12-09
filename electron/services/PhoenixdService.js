@@ -84,6 +84,7 @@ export default class PhoenixdService {
         `--http-bind-port=${phoenixdPort}`,
         `--http-password-file=${httpPasswordFilePath}`,
         `--http-password-limited-access-file=${httpPasswordLimitedAccessFilePath}`,
+        '--mempool-space-url=https://mempool.space',
       ];
 
       logger.log(`[PhoenixdService] Starting phoenixd at port ${phoenixdPort}...`);

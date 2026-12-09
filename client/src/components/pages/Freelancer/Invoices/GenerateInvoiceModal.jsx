@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Button,
-  DateInput,
+  DateRangePicker,
   Modal,
   ModalBody,
   ModalContent,
@@ -35,6 +35,8 @@ import {
   LIGHTNING_INVOICE_EXPIRY_DAYS_OPTIONS,
 } from "./lightningInvoiceExpiry";
 
+const GENERATE_INVOICE_FORM_ID = "generate-invoice-form";
+
 const EMPTY_INVOICE_FORM = {
   clientId: "",
   periodStart: "",
@@ -42,17 +44,17 @@ const EMPTY_INVOICE_FORM = {
   payoutAccountId: "",
 };
 
-function toDateInputValue(dateValue) {
-  if (!dateValue) return null;
+const PERIOD_CALENDAR_CLASS_NAMES = {
+  cellButton: "data-[today=true]:ring-2 data-[today=true]:ring-primary data-[today=true]:font-semibold",
+};
+
+function toPeriodRangeValue(periodStart, periodEnd) {
+  if (!periodStart || !periodEnd) return null;
   try {
-    return parseDate(dateValue);
+    return { start: parseDate(periodStart), end: parseDate(periodEnd) };
   } catch {
     return null;
   }
-}
-
-function toDateString(dateValue) {
-  return dateValue?.toString?.() || "";
 }
 
 export function GenerateInvoiceModal({
@@ -104,11 +106,6 @@ export function GenerateInvoiceModal({
     }));
   }, [bankPayoutAccounts, clients, configuredLightningInvoiceExpiryDays, isOpen]);
 
-  const hasInvalidDateRange = Boolean(
-    invoiceForm.periodStart &&
-    invoiceForm.periodEnd &&
-    invoiceForm.periodStart > invoiceForm.periodEnd,
-  );
   const needsBankPayoutAccount = selectedClientPaymentMethod === "bank";
   const needsBitcoinRate = selectedClientPaymentMethod === "lightning";
   const lightningInvoiceExpiresAt = calculateLightningInvoiceExpiresAt(lightningInvoiceExpiryDays);
@@ -120,7 +117,6 @@ export function GenerateInvoiceModal({
     invoiceForm.clientId &&
     invoiceForm.periodStart &&
     invoiceForm.periodEnd &&
-    !hasInvalidDateRange &&
     (!needsBankPayoutAccount || invoiceForm.payoutAccountId) &&
     (!needsBitcoinRate || currentRate),
   );
@@ -203,13 +199,14 @@ export function GenerateInvoiceModal({
       classNames={{
         backdrop: "backdrop-blur-xs bg-white/10",
         wrapper: "items-start h-auto",
-        base: "my-auto overflow-hidden",
+        base: "my-auto max-h-[90dvh] overflow-hidden",
+        body: "min-h-0",
       }}
     >
       <ModalContent>
         <ModalHeader>{invoiceTranslations("generate.title")}</ModalHeader>
         <ModalBody>
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form id={GENERATE_INVOICE_FORM_ID} className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={handleSubmit}>
             <Select
               label={invoiceTranslations("generate.clientLabel")}
               selectedKeys={invoiceForm.clientId ? [invoiceForm.clientId] : []}
@@ -228,30 +225,24 @@ export function GenerateInvoiceModal({
               ))}
             </Select>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <DateInput
-                label={invoiceTranslations("generate.periodStartLabel")}
-                value={toDateInputValue(invoiceForm.periodStart)}
-                isRequired
-                onChange={(periodStartValue) => {
-                  updateInvoiceForm({
-                    periodStart: toDateString(periodStartValue),
-                  });
-                }}
-              />
-              <DateInput
-                label={invoiceTranslations("generate.periodEndLabel")}
-                value={toDateInputValue(invoiceForm.periodEnd)}
-                isRequired
-                isInvalid={hasInvalidDateRange}
-                errorMessage={hasInvalidDateRange ? invoiceTranslations("generate.periodError") : ""}
-                onChange={(periodEndValue) => {
-                  updateInvoiceForm({
-                    periodEnd: toDateString(periodEndValue),
-                  });
-                }}
-              />
-            </div>
+            <DateRangePicker
+              label={invoiceTranslations("generate.periodLabel")}
+              aria-label={invoiceTranslations("generate.periodLabel")}
+              value={toPeriodRangeValue(invoiceForm.periodStart, invoiceForm.periodEnd)}
+              calendarProps={{ classNames: PERIOD_CALENDAR_CLASS_NAMES }}
+              isRequired
+              errorMessage={(periodValidation) => (
+                periodValidation.validationDetails?.valueMissing
+                  ? invoiceTranslations("generate.periodRequired")
+                  : periodValidation.validationErrors.join(" ")
+              )}
+              onChange={(selectedPeriodRange) => {
+                updateInvoiceForm({
+                  periodStart: selectedPeriodRange?.start?.toString() ?? "",
+                  periodEnd: selectedPeriodRange?.end?.toString() ?? "",
+                });
+              }}
+            />
 
             {needsBitcoinRate && (
               <Select
@@ -329,7 +320,7 @@ export function GenerateInvoiceModal({
             </div>
 
             {invoicePreview && (
-              <div className="rounded-lg border border-gray-200 overflow-hidden">
+              <div className="flex min-h-0 flex-col rounded-lg border border-gray-200 overflow-hidden">
                 <div className="bg-gray-50 px-3 py-2">
                   <p className="text-sm font-semibold text-gray-800">
                     {invoiceTranslations("generate.previewTitle")}
@@ -338,9 +329,13 @@ export function GenerateInvoiceModal({
                     {invoiceTranslations("generate.previewSubtitle")}
                   </p>
                 </div>
-                <div className="divide-y divide-gray-100">
+                <div
+                  role="list"
+                  aria-label={invoiceTranslations("generate.previewTitle")}
+                  className="min-h-0 overflow-y-auto divide-y divide-gray-100"
+                >
                   {invoicePreview.lineItems.map((previewLineItem) => (
-                    <div key={`${previewLineItem.projectId}-${previewLineItem.taskId}`} className="grid grid-cols-[1fr_72px_88px] gap-2 px-3 py-2 text-sm">
+                    <div role="listitem" key={`${previewLineItem.projectId}-${previewLineItem.taskId}`} className="grid grid-cols-[1fr_72px_88px] gap-2 px-3 py-2 text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{previewLineItem.projectName}</p>
                         <p className="truncate text-xs text-gray-500">{previewLineItem.taskName}</p>
@@ -358,31 +353,31 @@ export function GenerateInvoiceModal({
                 </div>
               </div>
             )}
-
-            <ModalFooter className="flex justify-between p-0 my-4">
-              <Button
-                variant="bordered"
-                type="button"
-                className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                onPress={onClose}
-                isDisabled={isSubmitting}
-              >
-                {invoiceTranslations("generate.cancelButton")}
-              </Button>
-              <Button
-                color="primary"
-                className="bg-green-800"
-                type="submit"
-                isDisabled={isSubmitting || isPreviewing || !canSubmit}
-                isLoading={isSubmitting || isPreviewing}
-              >
-                {invoicePreview
-                  ? invoiceTranslations("generate.submitButton")
-                  : invoiceTranslations("generate.previewButton")}
-              </Button>
-            </ModalFooter>
           </form>
         </ModalBody>
+        <ModalFooter className="flex justify-between">
+          <Button
+            variant="bordered"
+            type="button"
+            className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            onPress={onClose}
+            isDisabled={isSubmitting}
+          >
+            {invoiceTranslations("generate.cancelButton")}
+          </Button>
+          <Button
+            color="primary"
+            className="bg-green-800"
+            type="submit"
+            form={GENERATE_INVOICE_FORM_ID}
+            isDisabled={isSubmitting || isPreviewing || !canSubmit}
+            isLoading={isSubmitting || isPreviewing}
+          >
+            {invoicePreview
+              ? invoiceTranslations("generate.submitButton")
+              : invoiceTranslations("generate.previewButton")}
+          </Button>
+        </ModalFooter>
       </ModalContent>
     </Modal>
   );

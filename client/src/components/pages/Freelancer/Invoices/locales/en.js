@@ -44,9 +44,8 @@ const freelanceInvoicesEn = {
     generate: {
       title: "Generate invoice",
       clientLabel: "Client",
-      periodStartLabel: "Period start",
-      periodEndLabel: "Period end",
-      periodError: "The end date must be after the start date.",
+      periodLabel: "Billing period",
+      periodRequired: "Select the billing period.",
       payoutAccountLabel: "Bank payout account",
       payoutAccountError: "A bank payout account is required.",
       unnamedPayoutAccount: "Bank payout account",
