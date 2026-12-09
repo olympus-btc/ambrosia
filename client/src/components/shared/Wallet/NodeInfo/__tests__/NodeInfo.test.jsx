@@ -338,7 +338,7 @@ describe("NodeInfo Component", () => {
     });
 
     it("shows the total balance converted to the configured local currency", () => {
-      renderNodeInfo(mockNodeInfo, {
+      renderNodeInfo({ ...mockNodeInfo, channels: [] }, {
         balance: mockWalletBalance,
         currentRate: 45000,
         currencyAcronym: "USD",
@@ -349,7 +349,7 @@ describe("NodeInfo Component", () => {
     });
 
     it("reflects a different configured currency", () => {
-      renderNodeInfo(mockNodeInfo, {
+      renderNodeInfo({ ...mockNodeInfo, channels: [] }, {
         balance: mockWalletBalance,
         currentRate: 900000,
         currencyAcronym: "MXN",
@@ -357,6 +357,58 @@ describe("NodeInfo Component", () => {
       });
 
       expect(screen.getByText(/720\.00/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Channel Amounts in Local Currency", () => {
+    const channelWithDistinctFiatAmounts = {
+      channelId: "channel-fiat",
+      balanceSat: 10000,
+      capacitySat: 30000,
+      inboundLiquiditySat: 20000,
+      state: "NORMAL",
+    };
+
+    const usdExchangeRateProps = {
+      currentRate: 45000,
+      currencyAcronym: "USD",
+      locale: "en-US",
+    };
+
+    it("shows the local balance, total capacity and inbound liquidity in the configured local currency", () => {
+      renderNodeInfo({ ...mockNodeInfo, channels: [channelWithDistinctFiatAmounts] }, usdExchangeRateProps);
+
+      expect(screen.getByText("$4.50")).toBeInTheDocument();
+      expect(screen.getByText("$13.50")).toBeInTheDocument();
+      expect(screen.getByText("$9.00")).toBeInTheDocument();
+    });
+
+    it("reflects a different configured currency", () => {
+      renderNodeInfo({ ...mockNodeInfo, channels: [channelWithDistinctFiatAmounts] }, {
+        currentRate: 900000,
+        currencyAcronym: "MXN",
+        locale: "es-MX",
+      });
+
+      expect(screen.getByText(/90\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/270\.00/)).toBeInTheDocument();
+      expect(screen.getByText(/180\.00/)).toBeInTheDocument();
+    });
+
+    it("does not show channel fiat values when no exchange rate is available", () => {
+      renderNodeInfo({ ...mockNodeInfo, channels: [channelWithDistinctFiatAmounts] });
+
+      expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    });
+
+    it("shows only the sats amount for the inbound liquidity when it is null", () => {
+      const channelWithoutInboundLiquidity = { ...channelWithDistinctFiatAmounts, inboundLiquiditySat: null };
+      renderNodeInfo({ ...mockNodeInfo, channels: [channelWithoutInboundLiquidity] }, usdExchangeRateProps);
+
+      expect(screen.getByText("— nodeInfo.sats")).toBeInTheDocument();
+      expect(screen.getByText("$4.50")).toBeInTheDocument();
+      expect(screen.getByText("$13.50")).toBeInTheDocument();
+      expect(screen.queryByText("$9.00")).not.toBeInTheDocument();
     });
   });
 

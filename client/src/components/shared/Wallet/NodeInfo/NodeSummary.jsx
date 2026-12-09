@@ -3,7 +3,7 @@
 import { Wallet, Layers, Globe, Zap, AtSign } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { formatFiat, formatSats } from "../utils/formatters";
+import { formatSats, formatSatsAsFiat } from "../utils/formatters";
 
 function StatCard({ icon: Icon, label, value, secondaryValue }) {
   return (
@@ -24,13 +24,12 @@ export function NodeSummary({ info, totalBalance, currentRate, currencyAcronym, 
   const walletTranslations = useTranslations("wallet");
   const isNwcBackend = info.version === "NWC";
 
-  const totalBalanceFiat = currentRate != null
-    ? formatFiat({
-      fiatAmount: (totalBalance / 100_000_000) * currentRate,
-      currencyAcronym,
-      locale,
-    })
-    : null;
+  const totalBalanceFiat = formatSatsAsFiat({
+    amountSat: totalBalance,
+    currentRate,
+    currencyAcronym,
+    locale,
+  });
 
   return (
     <div className="grid grid-cols-2 gap-4 mb-6">

@@ -115,6 +115,7 @@ describe('start', () => {
         '--http-bind-port=9740',
         `--http-password-file=${HTTP_PASSWORD_FILE_PATH}`,
         `--http-password-limited-access-file=${HTTP_PASSWORD_LIMITED_ACCESS_FILE_PATH}`,
+        '--mempool-space-url=https://mempool.space',
       ],
       expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'], detached: false }),
     );

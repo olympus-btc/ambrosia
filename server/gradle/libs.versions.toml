@@ -10,6 +10,7 @@ sqlite-jdbc-version = "3.54.1.0"
 hikaricp = "7.1.0"
 clikt-version = "5.2.1"
 lightning-kmp-version = "1.8.4"
+bitcoin-kmp-version = "0.20.0"
 nostrino-version = "0.0.10"
 okio-version = "3.18.2"
 zxing-version = "3.5.4"
@@ -49,6 +50,7 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc-ve
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt-version" }
 lightning-kmp = { module = "fr.acinq.lightning:lightning-kmp-jvm", version.ref = "lightning-kmp-version" }
+bitcoin-kmp = { module = "fr.acinq.bitcoin:bitcoin-kmp-jvm", version.ref = "bitcoin-kmp-version" }
 nostrino = { module = "app.cash.nostrino:nostr-sdk", version.ref = "nostrino-version" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio-version" }
 escpos-coffee = { module = "com.github.anastaciocintra:escpos-coffee", version.ref = "escpos-coffee-version" }
