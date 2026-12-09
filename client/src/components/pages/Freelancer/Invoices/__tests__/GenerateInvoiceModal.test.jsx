@@ -14,8 +14,8 @@ let mockRenderedPeriodErrorMessage;
 let mockRenderedPeriodCalendarProps;
 
 jest.mock("@heroui/react", () => ({
-  Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button" }) => (
-    <button type={buttonType} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
+  Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button", form: formIdentifier }) => (
+    <button type={buttonType} form={formIdentifier} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
   ),
   DateRangePicker: ({
     label: periodRangeLabel,
