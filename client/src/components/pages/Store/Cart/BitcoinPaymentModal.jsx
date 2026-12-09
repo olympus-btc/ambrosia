@@ -100,7 +100,7 @@ export function BitcoinPaymentModal({
       classNames={{
         backdrop: "backdrop-blur-xs bg-white/10",
         wrapper: "items-start h-auto",
-        base: "my-auto overflow-hidden",
+        base: "my-auto max-h-[90dvh] overflow-hidden",
       }}
     >
       <ModalContent>
@@ -135,13 +135,13 @@ export function BitcoinPaymentModal({
           {!loading && !paymentReceived && invoice?.serialized && (
             <>
               <div className="flex flex-col space-y-4 justify-center items-center">
-                <div className="bg-white p-4 rounded-lg border w-full max-w-60 sm:max-w-[280px] mx-auto">
+                <div className="bg-white p-4 rounded-lg border w-full max-w-[min(240px,40dvh)] sm:max-w-[min(280px,45dvh)] mx-auto">
                   <QRCode
                     value={invoice?.serialized || ""}
                     style={{ width: "100%", height: "auto", display: "block" }}
                   />
                 </div>
-                <div className="flex items-center justify-between w-full max-w-60 sm:max-w-[280px]">
+                <div className="flex items-center justify-between w-full max-w-[min(240px,40dvh)] sm:max-w-[min(280px,45dvh)]">
                   <span className="text-sm text-gray-500 font-medium">
                     {bitcoinTranslations("invoice")}
                   </span>
@@ -151,7 +151,7 @@ export function BitcoinPaymentModal({
                     size="sm"
                   />
                 </div>
-                <div className="bg-gray-100 rounded p-2 text-xs font-mono w-full max-w-60 sm:max-w-[280px] truncate select-none">
+                <div className="bg-gray-100 rounded p-2 text-xs font-mono w-full max-w-[min(240px,40dvh)] sm:max-w-[min(280px,45dvh)] truncate select-none">
                   {invoice.serialized}
                 </div>
               </div>
