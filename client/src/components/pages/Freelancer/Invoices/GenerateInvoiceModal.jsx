@@ -29,6 +29,7 @@ import {
 import {
   calculateLightningInvoiceExpiresAt,
   formatLightningInvoiceExpiresAt,
+  formatLightningInvoiceExpiryDays,
   getConfiguredLightningInvoiceExpiryDays,
   isLongLightningInvoiceExpiry,
   LIGHTNING_INVOICE_EXPIRY_DAYS_OPTIONS,
@@ -111,6 +112,10 @@ export function GenerateInvoiceModal({
   const needsBankPayoutAccount = selectedClientPaymentMethod === "bank";
   const needsBitcoinRate = selectedClientPaymentMethod === "lightning";
   const lightningInvoiceExpiresAt = calculateLightningInvoiceExpiresAt(lightningInvoiceExpiryDays);
+  const expiryDayUnits = {
+    singleDayUnit: invoiceTranslations("generate.lightningInvoiceExpirySingleDayUnit"),
+    multipleDaysUnit: invoiceTranslations("generate.lightningInvoiceExpiryMultipleDaysUnit"),
+  };
   const canSubmit = Boolean(
     invoiceForm.clientId &&
     invoiceForm.periodStart &&
@@ -256,9 +261,7 @@ export function GenerateInvoiceModal({
                 description={
                   isLongLightningInvoiceExpiry(lightningInvoiceExpiryDays)
                     ? invoiceTranslations("generate.lightningInvoiceLongExpiryWarning")
-                    : invoiceTranslations("generate.lightningInvoiceExpiresOn", {
-                      expiresAt: formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt),
-                    })
+                    : `${invoiceTranslations("generate.lightningInvoiceExpiresOn")} ${formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt)}`
                 }
                 classNames={{
                   description: isLongLightningInvoiceExpiry(lightningInvoiceExpiryDays) ? "text-warning-600" : "",
@@ -270,7 +273,7 @@ export function GenerateInvoiceModal({
               >
                 {LIGHTNING_INVOICE_EXPIRY_DAYS_OPTIONS.map((expiryDaysOption) => (
                   <SelectItem key={String(expiryDaysOption)}>
-                    {invoiceTranslations("generate.lightningInvoiceExpiryOption", { days: expiryDaysOption })}
+                    {formatLightningInvoiceExpiryDays(expiryDaysOption, expiryDayUnits)}
                   </SelectItem>
                 ))}
               </Select>
@@ -319,10 +322,7 @@ export function GenerateInvoiceModal({
               )}
               {needsBitcoinRate && (
                 <p className="text-sm text-green-900">
-                  {invoiceTranslations("generate.lightningInvoiceExpirySummary", {
-                    expiresAt: formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt),
-                    days: lightningInvoiceExpiryDays,
-                  })}
+                  {`${invoiceTranslations("generate.lightningInvoiceExpirySummary")} ${formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt)} (${formatLightningInvoiceExpiryDays(lightningInvoiceExpiryDays, expiryDayUnits)})`}
                 </p>
               )}
               <p className="text-xs text-green-800">{invoiceTranslations("generate.confirmationNote")}</p>

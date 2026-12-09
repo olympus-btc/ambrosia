@@ -84,14 +84,16 @@ describe("GenerateInvoiceModal", () => {
 
     expect(screen.getByLabelText("generate.lightningInvoiceExpiryLabel")).toHaveValue("14");
     expect(screen.getByText("generate.lightningInvoiceLongExpiryWarning")).toBeInTheDocument();
-    expect(screen.getByText("generate.lightningInvoiceExpirySummary")).toBeInTheDocument();
+    expect(screen.getByText(
+      /^generate\.lightningInvoiceExpirySummary .+ \(14 generate\.lightningInvoiceExpiryMultipleDaysUnit\)$/,
+    )).toBeInTheDocument();
   });
 
   it("sends the selected Lightning payment term when previewing and generating the invoice", async () => {
     const { onPreview, onSubmit } = renderGenerateInvoiceModal({ clients: [lightningClient] });
 
     fireEvent.change(screen.getByLabelText("generate.lightningInvoiceExpiryLabel"), { target: { value: "3" } });
-    expect(screen.getByText("generate.lightningInvoiceExpiresOn")).toBeInTheDocument();
+    expect(screen.getByText(/^generate\.lightningInvoiceExpiresOn .+/)).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));

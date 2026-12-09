@@ -17,6 +17,10 @@ export function calculateLightningInvoiceExpiresAt(expiryDays, generatedAt = Dat
   return generatedAt + expiryDays * MILLISECONDS_PER_DAY;
 }
 
+export function formatLightningInvoiceExpiryDays(expiryDays, { singleDayUnit, multipleDaysUnit }) {
+  return `${expiryDays} ${expiryDays === 1 ? singleDayUnit : multipleDaysUnit}`;
+}
+
 export function formatLightningInvoiceExpiresAt(expiresAt) {
   if (!expiresAt) return "";
 

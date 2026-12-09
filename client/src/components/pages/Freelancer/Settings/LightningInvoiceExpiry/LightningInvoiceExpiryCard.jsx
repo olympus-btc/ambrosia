@@ -9,6 +9,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { useConfigurations } from "@/providers/configurations/configurationsProvider";
 
 import {
+  formatLightningInvoiceExpiryDays,
   getConfiguredLightningInvoiceExpiryDays,
   isLongLightningInvoiceExpiry,
   LIGHTNING_INVOICE_EXPIRY_DAYS_OPTIONS,
@@ -16,6 +17,10 @@ import {
 
 export function LightningInvoiceExpiryCard() {
   const freelancerSettingsTranslations = useTranslations("freelancerSettings");
+  const expiryDayUnits = {
+    singleDayUnit: freelancerSettingsTranslations("cardLightningInvoiceExpiry.singleDayUnit"),
+    multipleDaysUnit: freelancerSettingsTranslations("cardLightningInvoiceExpiry.multipleDaysUnit"),
+  };
   const canUpdateSettings = usePermission({ allOf: ["settings_update"] });
   const { config: businessConfig, updateConfig, isLoading } = useConfigurations();
   const configuredExpiryDays = getConfiguredLightningInvoiceExpiryDays(businessConfig);
@@ -78,7 +83,7 @@ export function LightningInvoiceExpiryCard() {
         >
           {LIGHTNING_INVOICE_EXPIRY_DAYS_OPTIONS.map((expiryDaysOption) => (
             <SelectItem key={expiryDaysOption} value={expiryDaysOption}>
-              {freelancerSettingsTranslations("cardLightningInvoiceExpiry.daysOption", { days: expiryDaysOption })}
+              {formatLightningInvoiceExpiryDays(expiryDaysOption, expiryDayUnits)}
             </SelectItem>
           ))}
         </Select>

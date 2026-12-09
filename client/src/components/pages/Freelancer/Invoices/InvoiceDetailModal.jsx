@@ -69,9 +69,7 @@ function LightningInvoiceExpiryStatus({ invoice }) {
 
   return (
     <p className="text-xs text-gray-500">
-      {invoiceTranslations("lightningExpiresOn", {
-        expiresAt: formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt),
-      })}
+      {`${invoiceTranslations("lightningExpiresOn")} ${formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt)}`}
     </p>
   );
 }

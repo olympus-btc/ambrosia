@@ -81,6 +81,13 @@ describe("LightningInvoiceExpiryCard", () => {
     expect(screen.getByLabelText("cardLightningInvoiceExpiry.label")).toHaveValue("7");
   });
 
+  it("labels each payment term option with its number of days", async () => {
+    await renderLightningInvoiceExpiryCard();
+
+    expect(screen.getByRole("option", { name: "1 cardLightningInvoiceExpiry.singleDayUnit" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "30 cardLightningInvoiceExpiry.multipleDaysUnit" })).toBeInTheDocument();
+  });
+
   it("falls back to seven days when the business configuration has no payment term", async () => {
     configurationsProvider.useConfigurations.mockReturnValue({
       config: { businessName: "Alice Freelance" },

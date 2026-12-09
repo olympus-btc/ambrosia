@@ -101,7 +101,7 @@ describe("InvoiceDetailModal", () => {
       />,
     );
 
-    expect(screen.getByText("lightningExpiresOn")).toBeInTheDocument();
+    expect(screen.getByText(/^lightningExpiresOn .+/)).toBeInTheDocument();
     expect(screen.queryByText("lightningExpired")).not.toBeInTheDocument();
   });
 
@@ -129,7 +129,7 @@ describe("InvoiceDetailModal", () => {
     );
 
     expect(screen.queryByText("lightningExpired")).not.toBeInTheDocument();
-    expect(screen.getByText("lightningExpiresOn")).toBeInTheDocument();
+    expect(screen.getByText(/^lightningExpiresOn .+/)).toBeInTheDocument();
   });
 
   it("disables print while invoice details are loading", () => {
