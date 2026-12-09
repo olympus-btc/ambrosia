@@ -16,18 +16,19 @@ jest.mock("@heroui/react", () => ({
   Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button", form: formIdentifier }) => (
     <button type={buttonType} form={formIdentifier} disabled={isDisabled} onClick={onPress}>{buttonLabel}</button>
   ),
-  DateInput: ({ label: dateLabel, value: dateValue, onChange: onDateChange }) => {
-    const { parseDate: parseCalendarDate } = jest.requireActual("@internationalized/date");
-    return (
-      <input
-        aria-label={dateLabel}
-        value={dateValue ? dateValue.toString() : ""}
-        onChange={(dateChangeEvent) => {
-          onDateChange(dateChangeEvent.target.value ? parseCalendarDate(dateChangeEvent.target.value) : null);
-        }}
-      />
-    );
-  },
+  DateRangePicker: ({ label: periodRangeLabel, value: periodRangeValue, onChange: onPeriodRangeChange }) => (
+    <input
+      aria-label={periodRangeLabel}
+      value={periodRangeValue ? `${periodRangeValue.start}/${periodRangeValue.end}` : ""}
+      onChange={(periodRangeChangeEvent) => {
+        const [periodStart, periodEnd] = periodRangeChangeEvent.target.value.split("/");
+        const { parseDate: parseCalendarDate } = jest.requireActual("@internationalized/date");
+        onPeriodRangeChange(
+          periodStart && periodEnd ? { start: parseCalendarDate(periodStart), end: parseCalendarDate(periodEnd) } : null,
+        );
+      }}
+    />
+  ),
   Modal: ({ children: modalContent, isOpen, ...modalProps }) => {
     mockRenderedModalProps = modalProps;
     return isOpen ? <div role="dialog">{modalContent}</div> : null;
@@ -81,8 +82,7 @@ function renderGenerateInvoiceModal() {
 }
 
 function selectBillingPeriod() {
-  fireEvent.change(screen.getByLabelText("generate.periodStartLabel"), { target: { value: "2026-12-07" } });
-  fireEvent.change(screen.getByLabelText("generate.periodEndLabel"), { target: { value: "2026-12-11" } });
+  fireEvent.change(screen.getByLabelText("generate.periodLabel"), { target: { value: "2026-12-07/2026-12-11" } });
 }
 
 describe("GenerateInvoiceModal layout", () => {
