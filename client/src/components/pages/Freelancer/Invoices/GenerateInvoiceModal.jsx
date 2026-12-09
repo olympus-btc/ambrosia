@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Button,
-  DateInput,
+  DateRangePicker,
   Modal,
   ModalBody,
   ModalContent,
@@ -33,17 +33,17 @@ const EMPTY_INVOICE_FORM = {
   payoutAccountId: "",
 };
 
-function toDateInputValue(dateValue) {
-  if (!dateValue) return null;
+const PERIOD_CALENDAR_CLASS_NAMES = {
+  cellButton: "data-[today=true]:ring-2 data-[today=true]:ring-primary data-[today=true]:font-semibold",
+};
+
+function toPeriodRangeValue(periodStart, periodEnd) {
+  if (!periodStart || !periodEnd) return null;
   try {
-    return parseDate(dateValue);
+    return { start: parseDate(periodStart), end: parseDate(periodEnd) };
   } catch {
     return null;
   }
-}
-
-function toDateString(dateValue) {
-  return dateValue?.toString?.() || "";
 }
 
 export function GenerateInvoiceModal({
@@ -91,18 +91,12 @@ export function GenerateInvoiceModal({
     }));
   }, [bankPayoutAccounts, clients, isOpen]);
 
-  const hasInvalidDateRange = Boolean(
-    invoiceForm.periodStart &&
-    invoiceForm.periodEnd &&
-    invoiceForm.periodStart > invoiceForm.periodEnd,
-  );
   const needsBankPayoutAccount = selectedClientPaymentMethod === "bank";
   const needsBitcoinRate = selectedClientPaymentMethod === "lightning";
   const canSubmit = Boolean(
     invoiceForm.clientId &&
     invoiceForm.periodStart &&
     invoiceForm.periodEnd &&
-    !hasInvalidDateRange &&
     (!needsBankPayoutAccount || invoiceForm.payoutAccountId) &&
     (!needsBitcoinRate || currentRate),
   );
@@ -209,30 +203,24 @@ export function GenerateInvoiceModal({
               ))}
             </Select>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <DateInput
-                label={invoiceTranslations("generate.periodStartLabel")}
-                value={toDateInputValue(invoiceForm.periodStart)}
-                isRequired
-                onChange={(periodStartValue) => {
-                  updateInvoiceForm({
-                    periodStart: toDateString(periodStartValue),
-                  });
-                }}
-              />
-              <DateInput
-                label={invoiceTranslations("generate.periodEndLabel")}
-                value={toDateInputValue(invoiceForm.periodEnd)}
-                isRequired
-                isInvalid={hasInvalidDateRange}
-                errorMessage={hasInvalidDateRange ? invoiceTranslations("generate.periodError") : ""}
-                onChange={(periodEndValue) => {
-                  updateInvoiceForm({
-                    periodEnd: toDateString(periodEndValue),
-                  });
-                }}
-              />
-            </div>
+            <DateRangePicker
+              label={invoiceTranslations("generate.periodLabel")}
+              aria-label={invoiceTranslations("generate.periodLabel")}
+              value={toPeriodRangeValue(invoiceForm.periodStart, invoiceForm.periodEnd)}
+              calendarProps={{ classNames: PERIOD_CALENDAR_CLASS_NAMES }}
+              isRequired
+              errorMessage={(periodValidation) => (
+                periodValidation.validationDetails?.valueMissing
+                  ? invoiceTranslations("generate.periodRequired")
+                  : periodValidation.validationErrors.join(" ")
+              )}
+              onChange={(selectedPeriodRange) => {
+                updateInvoiceForm({
+                  periodStart: selectedPeriodRange?.start?.toString() ?? "",
+                  periodEnd: selectedPeriodRange?.end?.toString() ?? "",
+                });
+              }}
+            />
 
             {needsBankPayoutAccount && (
               <Select
