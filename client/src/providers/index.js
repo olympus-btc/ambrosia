@@ -2,10 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 
-import { HeroUIProvider, ToastProvider } from "@heroui/react";
+import { ToastProvider } from "@heroui/react";
 
 import ClientErrorReporter from "@/components/ClientErrorReporter";
 import { I18nProvider } from "@/i18n/I18nProvider";
+import { LocalizedHeroUIProvider } from "@/i18n/LocalizedHeroUIProvider";
 import { AuthProvider } from "@/providers/auth/AuthProvider";
 import { ConfigurationsProvider } from "@/providers/configurations/configurationsProvider";
 import {
@@ -35,10 +36,10 @@ export default function Providers({ children }) {
           <I18nProvider>
             <TurnProvider>
               <DisplayContextProvider value={{ disableAnimation, setDisableAnimation: handleSetDisableAnimation }}>
-                <HeroUIProvider disableAnimation={disableAnimation}>
+                <LocalizedHeroUIProvider disableAnimation={disableAnimation}>
                   <ToastProvider placement="top-right" maxVisibleToasts={1} />
                   {children}
-                </HeroUIProvider>
+                </LocalizedHeroUIProvider>
               </DisplayContextProvider>
             </TurnProvider>
           </I18nProvider>
