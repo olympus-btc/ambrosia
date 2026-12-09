@@ -8,8 +8,8 @@ import {
 } from "./invoiceFormatters";
 import { formatLightningInvoiceExpiresAt } from "./lightningInvoiceExpiry";
 
-export function escapeHtml(rawValue) {
-  return String(rawValue ?? "")
+export function escapeHtml(valueToEscape) {
+  return String(valueToEscape ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
