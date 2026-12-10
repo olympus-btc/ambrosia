@@ -49,12 +49,12 @@ class BackupAutomationScheduler(
         if (!backupAutomationService.isBackupDue(now)) return
 
         val automaticBackupsDirectory = Paths.get(datadir.toString(), BackupAutomationService.AUTOMATIC_BACKUPS_DIRECTORY_NAME)
-        val backupFile = automaticBackupsDirectory.resolve("ambrosia-backup-$now.zip")
+        val businessName = configService.getConfig()?.businessName ?: "ambrosia"
+        val backupFile = automaticBackupsDirectory.resolve(BackupService.buildBackupFileName(businessName))
 
         runCatching {
             Files.createDirectories(automaticBackupsDirectory)
             val databaseSnapshot = backupService.prepareExportSnapshot()
-            val businessName = configService.getConfig()?.businessName ?: "ambrosia"
             Files.newOutputStream(backupFile).use { backupOutputStream ->
                 backupService.exportAutomaticBackup(
                     businessName = businessName,

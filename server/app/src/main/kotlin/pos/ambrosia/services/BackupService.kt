@@ -27,6 +27,7 @@ import java.security.SecureRandom
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -85,6 +86,12 @@ class BackupService(
         private val PENDING_IMPORT_ABANDONED_AFTER = Duration.ofHours(24)
         private const val FILE_LOCK_RETRY_MAX_ATTEMPTS = 7
         private const val FILE_LOCK_RETRY_DELAY_MILLISECONDS = 300L
+
+        fun buildBackupFileName(businessName: String): String {
+            val sanitizedBusinessName = businessName.replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifBlank { "ambrosia" }
+            val today = LocalDate.now().toString()
+            return "ambrosia-backup-$sanitizedBusinessName-$today.zip"
+        }
     }
 
     fun prepareExportSnapshot(): Path {
@@ -250,12 +257,12 @@ class BackupService(
             GCMParameterSpec(AUTHENTICATION_TAG_LENGTH_BITS, initializationVector),
         )
 
-        val stagingTempRoot = Files.createTempDirectory(importStagingRoot.parent, "import-staging-tmp-")
+        val stagingTemporaryRoot = Files.createTempDirectory(importStagingRoot.parent, "import-staging-temporary-")
         try {
             val importedManifest =
                 try {
                     CipherInputStream(encryptedBackupInputStream, cipher).use { decryptedInput ->
-                        extractStagedBackup(ZipInputStream(decryptedInput), stagingTempRoot, onProgress)
+                        extractStagedBackup(ZipInputStream(decryptedInput), stagingTemporaryRoot, onProgress)
                     }
                 } catch (decryptionFailure: IOException) {
                     // GCM's tamper check fails the same way for a wrong key and for a
@@ -264,15 +271,15 @@ class BackupService(
                 }
 
             validateSchemaCompatibility(importedManifest)
-            writeStagedSecret(stagingTempRoot, importedManifest.secret)
-            writeStagedAt(stagingTempRoot)
-            writeStagedOperationId(stagingTempRoot)
+            writeStagedSecret(stagingTemporaryRoot, importedManifest.secret)
+            writeStagedAt(stagingTemporaryRoot)
+            writeStagedOperationId(stagingTemporaryRoot)
 
             deleteRecursivelyIfExists(importStagingRoot)
-            Files.move(stagingTempRoot, importStagingRoot, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(stagingTemporaryRoot, importStagingRoot, StandardCopyOption.ATOMIC_MOVE)
             return importedManifest
         } finally {
-            deleteRecursivelyIfExists(stagingTempRoot)
+            deleteRecursivelyIfExists(stagingTemporaryRoot)
         }
     }
 
@@ -410,12 +417,12 @@ class BackupService(
         return Duration.between(stagedAt, Instant.now()) <= PENDING_IMPORT_ABANDONED_AFTER
     }
 
-    private fun writeStagedAt(stagingTempRoot: Path) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_AT_FILE_NAME), Instant.now().toString())
+    private fun writeStagedAt(stagingTemporaryRoot: Path) {
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_AT_FILE_NAME), Instant.now().toString())
     }
 
-    private fun writeStagedOperationId(stagingTempRoot: Path) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_OPERATION_ID_FILE_NAME), UUID.randomUUID().toString())
+    private fun writeStagedOperationId(stagingTemporaryRoot: Path) {
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_OPERATION_ID_FILE_NAME), UUID.randomUUID().toString())
     }
 
     private fun isPendingImportConfirmed(): Boolean {
@@ -453,7 +460,7 @@ class BackupService(
 
     private fun extractStagedBackup(
         zip: ZipInputStream,
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit,
     ): BackupManifest {
         var importedManifest: BackupManifest? = null
@@ -465,7 +472,7 @@ class BackupService(
                     val manifestJson = String(zip.readBytes(), Charsets.UTF_8)
                     importedManifest = Json.decodeFromString(BackupManifest.serializer(), manifestJson)
                 } else if (!zipEntry.isDirectory) {
-                    val destination = resolveStagingEntryPath(stagingTempRoot, zipEntry.name)
+                    val destination = resolveStagingEntryPath(stagingTemporaryRoot, zipEntry.name)
                     Files.createDirectories(destination.parent)
                     Files.newOutputStream(destination).use { stagedEntryOutputStream ->
                         copyWithProgress(zip, stagedEntryOutputStream) { chunkBytes ->
@@ -485,11 +492,11 @@ class BackupService(
     }
 
     private fun resolveStagingEntryPath(
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         entryName: String,
     ): Path {
-        val resolvedPath = stagingTempRoot.resolve(entryName).normalize()
-        if (!resolvedPath.startsWith(stagingTempRoot)) {
+        val resolvedPath = stagingTemporaryRoot.resolve(entryName).normalize()
+        if (!resolvedPath.startsWith(stagingTemporaryRoot)) {
             throw SecurityException("Backup contains an unsafe file path: $entryName")
         }
         return resolvedPath
@@ -511,10 +518,10 @@ class BackupService(
     }
 
     private fun writeStagedSecret(
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         secret: String,
     ) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_SECRET_FILE_NAME), secret)
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_SECRET_FILE_NAME), secret)
     }
 
     private fun snapshotDatabase(
