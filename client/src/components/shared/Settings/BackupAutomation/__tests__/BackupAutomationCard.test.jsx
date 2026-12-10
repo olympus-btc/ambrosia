@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { getBackupAutomationStatus, updateBackupAutomationSettings } from "@/services/backupAutomationService";
+import { downloadMostRecentAutomaticBackup } from "@/services/backupService";
 import { I18nProvider } from "@i18n/I18nProvider";
 
 import { BackupAutomationCard } from "../BackupAutomationCard";
@@ -14,6 +15,20 @@ jest.mock("@/services/backupAutomationService", () => ({
   getBackupAutomationStatus: jest.fn(),
   updateBackupAutomationSettings: jest.fn(),
 }));
+
+jest.mock("@/services/backupService", () => ({
+  downloadMostRecentAutomaticBackup: jest.fn(),
+}));
+
+jest.mock("@components/auth/WalletGuard", () => function MockWalletGuard({ onAuthorized, onCancel }) {
+  return (
+    <div data-testid="wallet-guard">
+      <button type="button" data-testid="guard-confirm" onClick={() => onAuthorized("wallet-password")}>confirm</button>
+      <button type="button" data-testid="guard-cancel" onClick={onCancel}>cancel</button>
+    </div>
+  );
+},
+);
 
 jest.mock("@heroui/react", () => {
   const { Children } = jest.requireActual("react");
@@ -110,7 +125,7 @@ describe("BackupAutomationCard", () => {
     expect(screen.getByText(/cardBackupAutomation.lastFailureLabel.*Disk is full/)).toBeInTheDocument();
   });
 
-  it("saves the enabled flag and cadence, then confirms with a success toast", async () => {
+  it("saves the settings after confirming the wallet guard", async () => {
     updateBackupAutomationSettings.mockResolvedValue({ ...disabledBackupAutomationStatus, enabled: true, cadenceDays: 7 });
     const user = userEvent.setup();
 
@@ -119,14 +134,21 @@ describe("BackupAutomationCard", () => {
     fireEvent.click(screen.getByLabelText("cardBackupAutomation.enableLabel"));
     fireEvent.change(screen.getByLabelText("cardBackupAutomation.cadenceLabel"), { target: { value: "7" } });
     await user.click(screen.getByText("cardBackupAutomation.saveButton"));
+    expect(screen.getByTestId("wallet-guard")).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(updateBackupAutomationSettings).toHaveBeenCalledWith({ enabled: true, cadenceDays: 7 });
-      expect(addToast).toHaveBeenCalledWith({
-        title: "cardBackupAutomation.successTitle",
-        description: "cardBackupAutomation.successDescription",
-        color: "success",
-      });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("guard-confirm"));
+    });
+
+    expect(updateBackupAutomationSettings).toHaveBeenCalledWith({
+      enabled: true,
+      cadenceDays: 7,
+      rolePassword: "wallet-password",
+    });
+    expect(addToast).toHaveBeenCalledWith({
+      title: "cardBackupAutomation.successTitle",
+      description: "cardBackupAutomation.successDescription",
+      color: "success",
     });
   });
 
@@ -139,12 +161,109 @@ describe("BackupAutomationCard", () => {
     fireEvent.click(screen.getByLabelText("cardBackupAutomation.enableLabel"));
     await user.click(screen.getByText("cardBackupAutomation.saveButton"));
 
-    await waitFor(() => {
-      expect(addToast).toHaveBeenCalledWith({
-        title: "cardBackupAutomation.errorTitle",
-        description: "cardBackupAutomation.errorDescription",
-        color: "danger",
-      });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("guard-confirm"));
     });
+
+    expect(addToast).toHaveBeenCalledWith({
+      title: "cardBackupAutomation.errorTitle",
+      description: "cardBackupAutomation.errorDescription",
+      color: "danger",
+    });
+  });
+
+  it("hides the wallet guard without saving when cancelled, and reverts the draft changes", async () => {
+    const user = userEvent.setup();
+
+    await renderBackupAutomationCard();
+
+    fireEvent.click(screen.getByLabelText("cardBackupAutomation.enableLabel"));
+    await user.click(screen.getByText("cardBackupAutomation.saveButton"));
+    fireEvent.click(screen.getByTestId("guard-cancel"));
+
+    expect(screen.queryByTestId("wallet-guard")).not.toBeInTheDocument();
+    expect(updateBackupAutomationSettings).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("cardBackupAutomation.enableLabel")).not.toBeChecked();
+  });
+
+  it("does not show a download button when no automatic backup has completed yet", async () => {
+    await renderBackupAutomationCard();
+
+    expect(screen.queryByText("cardBackupAutomation.downloadLatestButton")).not.toBeInTheDocument();
+  });
+
+  it("shows a download button once a backup has completed", async () => {
+    getBackupAutomationStatus.mockResolvedValue({
+      ...disabledBackupAutomationStatus,
+      enabled: true,
+      lastSuccessfulBackupAt: new Date("2026-12-01T10:00:00.000Z").getTime(),
+    });
+
+    await renderBackupAutomationCard();
+
+    expect(screen.getByText("cardBackupAutomation.downloadLatestButton")).toBeInTheDocument();
+  });
+
+  it("downloads the most recent backup after confirming the wallet guard", async () => {
+    getBackupAutomationStatus.mockResolvedValue({
+      ...disabledBackupAutomationStatus,
+      enabled: true,
+      lastSuccessfulBackupAt: new Date("2026-12-01T10:00:00.000Z").getTime(),
+    });
+    downloadMostRecentAutomaticBackup.mockResolvedValue(undefined);
+
+    await renderBackupAutomationCard();
+
+    fireEvent.click(screen.getByText("cardBackupAutomation.downloadLatestButton"));
+    expect(screen.getByTestId("wallet-guard")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("guard-confirm"));
+    });
+
+    expect(downloadMostRecentAutomaticBackup).toHaveBeenCalledWith("wallet-password");
+    expect(addToast).toHaveBeenCalledWith({
+      title: "cardBackupAutomation.downloadSuccessTitle",
+      description: "cardBackupAutomation.downloadSuccessDescription",
+      color: "success",
+    });
+  });
+
+  it("shows an error toast when downloading the most recent backup fails", async () => {
+    getBackupAutomationStatus.mockResolvedValue({
+      ...disabledBackupAutomationStatus,
+      enabled: true,
+      lastSuccessfulBackupAt: new Date("2026-12-01T10:00:00.000Z").getTime(),
+    });
+    downloadMostRecentAutomaticBackup.mockRejectedValue(new Error("request failed"));
+
+    await renderBackupAutomationCard();
+
+    fireEvent.click(screen.getByText("cardBackupAutomation.downloadLatestButton"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("guard-confirm"));
+    });
+
+    expect(addToast).toHaveBeenCalledWith({
+      title: "cardBackupAutomation.errorTitle",
+      description: "cardBackupAutomation.downloadErrorDescription",
+      color: "danger",
+    });
+  });
+
+  it("hides the wallet guard without downloading when cancelled", async () => {
+    getBackupAutomationStatus.mockResolvedValue({
+      ...disabledBackupAutomationStatus,
+      enabled: true,
+      lastSuccessfulBackupAt: new Date("2026-12-01T10:00:00.000Z").getTime(),
+    });
+
+    await renderBackupAutomationCard();
+
+    fireEvent.click(screen.getByText("cardBackupAutomation.downloadLatestButton"));
+    fireEvent.click(screen.getByTestId("guard-cancel"));
+
+    expect(screen.queryByTestId("wallet-guard")).not.toBeInTheDocument();
+    expect(downloadMostRecentAutomaticBackup).not.toHaveBeenCalled();
   });
 });
