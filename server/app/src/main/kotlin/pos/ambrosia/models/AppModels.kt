@@ -1463,4 +1463,5 @@ data class BackupAutomationStatus(
 data class UpdateBackupAutomationRequest(
     val enabled: Boolean,
     val cadenceDays: Int,
+    val rolePassword: String,
 )

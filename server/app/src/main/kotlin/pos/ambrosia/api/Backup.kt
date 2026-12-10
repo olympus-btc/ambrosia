@@ -45,7 +45,6 @@ import pos.ambrosia.utils.canRestartSelf
 import pos.ambrosia.utils.isLocalPhoenixd
 import java.nio.file.Files
 import java.nio.file.Path
-import java.time.LocalDate
 import java.util.UUID
 
 private const val BACKUP_OPERATION_ID_HEADER = "X-Backup-Operation-Id"
@@ -77,14 +76,14 @@ fun Route.backup(
 ) {
     authenticate("auth-jwt-wallet") {
         post("/progress-token") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
             val operationId = UUID.randomUUID().toString()
             val progressToken = tokenService.generateBackupProgressToken(userId, operationId)
             call.respond(HttpStatusCode.OK, mapOf("operationId" to operationId, "token" to progressToken))
         }
 
         post("/confirm-pending-import") {
-            call.backupActorUserId() ?: throw InvalidCredentialsException()
+            call.backupActorUserId()
             backupService.stagedOperationId()?.let { operationId ->
                 backupService.writeConfirmationToken(tokenService.generateBackupConfirmationToken(operationId))
                 if (call.canRestartSelf()) scheduleProcessRestart()
@@ -93,7 +92,7 @@ fun Route.backup(
         }
 
         post("/export") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
             val rolePassword = call.receive<RolePassword>()
             if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
 
@@ -103,7 +102,7 @@ fun Route.backup(
             try {
                 onExportProgress(BackupProgressPhase.PREPARING, 0L, null)
                 val businessName = configService.getConfig()?.businessName ?: "ambrosia"
-                val fileName = buildBackupFileName(businessName)
+                val fileName = BackupService.buildBackupFileName(businessName)
                 val databaseSnapshot = backupService.prepareExportSnapshot()
                 val totalExportBytes = backupService.calculateExportTotalBytes(databaseSnapshot)
 
@@ -129,7 +128,7 @@ fun Route.backup(
         }
 
         post("/automation/latest") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
             val rolePassword = call.receive<RolePassword>()
             if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
 
@@ -151,7 +150,7 @@ fun Route.backup(
         }
 
         post("/import") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
 
             val formFields = mutableMapOf<String, String>()
             var temporaryBackupFile: Path? = null
@@ -168,7 +167,7 @@ fun Route.backup(
                                 val onImportProgress = backupProgressReporter(formFields["operationId"])
                                 val totalUploadBytes = call.request.contentLength()
                                 temporaryBackupFile =
-                                    receiveChannelToTempFile(part.provider) { bytesReceived ->
+                                    receiveChannelToTemporaryFile(part.provider) { bytesReceived ->
                                         bytesUploaded += bytesReceived
                                         onImportProgress(BackupProgressPhase.UPLOADING, bytesUploaded, totalUploadBytes)
                                     }
@@ -220,33 +219,30 @@ fun Route.backup(
                 formFields["operationId"]?.let { BackupProgressNotifier.unregister(it) }
             }
         }
+
+        put("/automation") {
+            val userId = call.backupActorUserId()
+            val updateRequest = call.receive<UpdateBackupAutomationRequest>()
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, updateRequest.rolePassword.toCharArray())) return@put
+
+            if (updateRequest.cadenceDays <= 0) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("message" to "cadenceDays must be positive"))
+                return@put
+            }
+            val status = backupAutomationService.updateSettings(updateRequest.enabled, updateRequest.cadenceDays)
+            call.respond(HttpStatusCode.OK, status)
+        }
     }
 
     authorizePermission("settings_update") {
-        route("/automation") {
-            get {
-                call.respond(HttpStatusCode.OK, backupAutomationService.getStatus())
-            }
-            put {
-                val updateRequest = call.receive<UpdateBackupAutomationRequest>()
-                if (updateRequest.cadenceDays <= 0) {
-                    call.respond(HttpStatusCode.BadRequest, mapOf("message" to "cadenceDays must be positive"))
-                    return@put
-                }
-                val status = backupAutomationService.updateSettings(updateRequest.enabled, updateRequest.cadenceDays)
-                call.respond(HttpStatusCode.OK, status)
-            }
+        get("/automation") {
+            call.respond(HttpStatusCode.OK, backupAutomationService.getStatus())
         }
     }
 }
 
-private fun buildBackupFileName(businessName: String): String {
-    val sanitizedBusinessName = businessName.replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifBlank { "ambrosia" }
-    val today = LocalDate.now().toString()
-    return "ambrosia-backup-$sanitizedBusinessName-$today.zip"
-}
-
-private fun ApplicationCall.backupActorUserId(): String? = principal<JWTPrincipal>()?.getClaim("userId", String::class)
+private fun ApplicationCall.backupActorUserId(): String =
+    principal<JWTPrincipal>()?.getClaim("userId", String::class) ?: throw InvalidCredentialsException()
 
 private suspend fun ApplicationCall.verifyRolePasswordOrRespondUnauthorized(
     authService: AuthService,
@@ -261,7 +257,7 @@ private suspend fun ApplicationCall.verifyRolePasswordOrRespondUnauthorized(
     return true
 }
 
-fun receiveChannelToTempFile(
+fun receiveChannelToTemporaryFile(
     channelProvider: () -> ByteReadChannel,
     onBytesReceived: (Long) -> Unit,
 ): Path {
