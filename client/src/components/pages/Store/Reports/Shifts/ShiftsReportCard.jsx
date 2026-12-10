@@ -3,6 +3,8 @@ import { Button, Card, CardBody, Pagination, Select, SelectItem } from "@heroui/
 import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 import { useShiftsReportData } from "../hooks/useShiftsReportData";
 
 import { ShiftsList } from "./ShiftsList";
@@ -11,6 +13,7 @@ const ROWS_PER_PAGE_OPTIONS = [5, 10, 20, 50];
 
 export function ShiftsReportCard({ shifts, formatCurrency }) {
   const reportsTranslations = useTranslations("reports");
+  const { getPaginationItemAriaLabel } = useHeroUILabels();
   const { paginatedShifts, totalPages, page, setPage, rowsPerPage, handleRowsPerPageChange, exportToCsv } =
     useShiftsReportData(shifts, formatCurrency);
 
@@ -67,6 +70,7 @@ export function ShiftsReportCard({ shifts, formatCurrency }) {
                 {reportsTranslations("sales.pageLabel")} {page} {reportsTranslations("sales.ofLabel")} {totalPages}
               </span>
               <Pagination
+                getItemAriaLabel={getPaginationItemAriaLabel}
                 className="sm:hidden"
                 total={totalPages}
                 page={page}
@@ -79,6 +83,7 @@ export function ShiftsReportCard({ shifts, formatCurrency }) {
                 aria-label={reportsTranslations("shiftsReport.paginationAria")}
               />
               <Pagination
+                getItemAriaLabel={getPaginationItemAriaLabel}
                 className="hidden sm:flex"
                 total={totalPages}
                 page={page}
