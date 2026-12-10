@@ -95,6 +95,17 @@ class BackupService(
 
     fun calculateExportTotalBytes(databaseSnapshot: Path): Long = Files.size(databaseSnapshot) + totalUploadsBytes()
 
+    fun estimateRequiredTemporarySpaceBytes(isLocalPhoenixd: Boolean): Long {
+        val databaseSizeEstimate = Files.size(Paths.get(databasePath))
+        val phoenixHistorySizeEstimate =
+            if (isLocalPhoenixd) {
+                findMostRecentPhoenixDatabase()?.let { Files.size(it) } ?: 0L
+            } else {
+                0L
+            }
+        return databaseSizeEstimate + phoenixHistorySizeEstimate
+    }
+
     fun exportBackup(
         businessName: String,
         rolePassword: CharArray,

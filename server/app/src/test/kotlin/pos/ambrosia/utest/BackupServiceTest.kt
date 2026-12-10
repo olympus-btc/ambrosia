@@ -1906,4 +1906,51 @@ class BackupServiceTest {
         assertFalse(pendingImportApplied)
         assertEquals(originalDestinationDatabaseSize, Files.size(destinationDatabaseFile))
     }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes returns only the database size when isLocalPhoenixd is false`() {
+        val backupService =
+            BackupService(uploadsRoot, databaseFile.absolutePath, configFile.absolutePath, environmentSecret = null)
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = false)
+
+        assertEquals(Files.size(databaseFile.toPath()), estimatedRequiredTemporarySpaceBytes)
+    }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes adds the most recent phoenix history database size when isLocalPhoenixd is true`() {
+        val phoenixDataDirectory = Files.createTempDirectory("backupServiceTestPhoenixData")
+        val phoenixHistoryDatabase = phoenixDataDirectory.resolve("phoenix.mainnet.abc123.db")
+        createMinimalSqliteFile(phoenixHistoryDatabase, "unused-marker")
+        val backupService =
+            BackupService(
+                uploadsRoot = uploadsRoot,
+                databasePath = databaseFile.absolutePath,
+                configFilePath = configFile.absolutePath,
+                phoenixDataDirectory = phoenixDataDirectory,
+                environmentSecret = null,
+            )
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = true)
+
+        val expectedRequiredTemporarySpaceBytes = Files.size(databaseFile.toPath()) + Files.size(phoenixHistoryDatabase)
+        assertEquals(expectedRequiredTemporarySpaceBytes, estimatedRequiredTemporarySpaceBytes)
+    }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes ignores phoenix history when isLocalPhoenixd is true but none exists`() {
+        val phoenixDataDirectory = Files.createTempDirectory("backupServiceTestEmptyPhoenixData")
+        val backupService =
+            BackupService(
+                uploadsRoot = uploadsRoot,
+                databasePath = databaseFile.absolutePath,
+                configFilePath = configFile.absolutePath,
+                phoenixDataDirectory = phoenixDataDirectory,
+                environmentSecret = null,
+            )
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = true)
+
+        assertEquals(Files.size(databaseFile.toPath()), estimatedRequiredTemporarySpaceBytes)
+    }
 }
