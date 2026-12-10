@@ -20,6 +20,7 @@ class BackupAutomationScheduler(
     private val backupAutomationService: BackupAutomationService,
     private val backupService: BackupService,
     private val configService: ConfigService,
+    private val backupAdminNotificationService: BackupAdminNotificationService,
     private val isLocalPhoenixd: Boolean,
     private val scope: CoroutineScope,
 ) {
@@ -29,6 +30,8 @@ class BackupAutomationScheduler(
         schedulerJob =
             scope.launch {
                 while (isActive) {
+                    runCatching { warnIfTemporarySpaceIsLow() }
+                        .onFailure { logger.warn("Low disk space check for automatic backups failed: ${it.message}") }
                     runCatching { runBackupIfDue() }
                         .onFailure { logger.warn("Backup automation check failed: ${it.message}") }
                     delay(CHECK_INTERVAL_MS)
@@ -65,13 +68,29 @@ class BackupAutomationScheduler(
             logger.info("Automatic backup completed: $backupFile")
         }.onFailure { backupFailure ->
             Files.deleteIfExists(backupFile)
-            backupAutomationService.recordFailure(now, backupFailure.message ?: "Unknown error")
+            val failureReason = backupFailure.message ?: "Unknown error"
+            backupAutomationService.recordFailure(now, failureReason)
+            backupAdminNotificationService.notifyAutomaticBackupFailed(failureReason)
             logger.warn("Automatic backup failed: ${backupFailure.message}")
+        }
+    }
+
+    private fun warnIfTemporarySpaceIsLow() {
+        if (!backupAutomationService.getStatus().enabled) return
+
+        val requiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd)
+        val availableTemporarySpaceBytes = Files.getFileStore(Paths.get(System.getProperty("java.io.tmpdir"))).usableSpace
+        if (availableTemporarySpaceBytes < requiredTemporarySpaceBytes * LOW_TEMPORARY_SPACE_SAFETY_MULTIPLIER) {
+            backupAdminNotificationService.notifyLowTemporarySpaceForAutomaticBackup(
+                availableTemporarySpaceBytes,
+                requiredTemporarySpaceBytes,
+            )
         }
     }
 
     companion object {
         private const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
+        private const val LOW_TEMPORARY_SPACE_SAFETY_MULTIPLIER = 2
 
         fun createIfSupported(
             application: Application,
@@ -87,6 +106,7 @@ class BackupAutomationScheduler(
                     BackupAutomationService(),
                     backupService,
                     ConfigService(),
+                    BackupAdminNotificationService(),
                     application.isLocalPhoenixdDeployment(),
                     CoroutineScope(SupervisorJob() + Dispatchers.IO),
                 )
