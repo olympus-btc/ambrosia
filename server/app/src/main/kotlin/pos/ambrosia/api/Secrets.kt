@@ -16,7 +16,6 @@ import pos.ambrosia.models.SecretsStatusResponse
 import pos.ambrosia.models.UnlockSecretsRequest
 import pos.ambrosia.services.SecretsStore
 import pos.ambrosia.utils.InvalidCredentialsException
-import pos.ambrosia.utils.SecretsEncryptionAlreadyActiveException
 
 fun Application.configureSecrets() {
     routing {
@@ -52,9 +51,6 @@ fun Application.configureSecrets() {
                 }
                 post("/activate") {
                     val activateRequest = call.receive<ActivateSecretsEncryptionRequest>()
-                    if (SecretsStore.isEncryptionActive()) {
-                        throw SecretsEncryptionAlreadyActiveException()
-                    }
                     val currentPlaintextValues = readConfValues(SecretsStore.ambrosiaConfigFile)
                     SecretsStore.activateEncryption(activateRequest.unlockPassword.toCharArray(), currentPlaintextValues)
                     call.respond(HttpStatusCode.OK, Message("Secrets encryption activated"))

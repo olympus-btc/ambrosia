@@ -77,9 +77,7 @@ export function SecretsEncryptionCardDetails({ onHide, secretsEncryptionCardTran
           if (!refreshedStatus.locked) {
             window.dispatchEvent(new Event(SECRETS_UNLOCKED_EVENT));
           }
-        } catch {
-          // Keep the previous status when the refresh also fails.
-        }
+        } catch {}
         return;
       }
       addToast({
