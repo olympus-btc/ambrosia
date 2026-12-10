@@ -6,6 +6,9 @@ import org.junit.Before
 import pos.ambrosia.services.BackupAutomationService
 import pos.ambrosia.utils.ExposedTestDb
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,5 +149,48 @@ class BackupAutomationServiceTest {
             assertEquals(successfulAt, status.lastSuccessfulBackupAt)
             assertEquals(failedAt, status.lastAttemptAt)
             assertEquals("Disk full", status.lastFailureReason)
+        }
+
+    @Test
+    fun `findMostRecentBackupFile returns null when the automatic-backups directory does not exist`() =
+        runBlocking {
+            val missingAutomaticBackupsDirectory = Files.createTempDirectory("backupAutomationServiceTestMissing").resolve("not-created")
+            val automationService = BackupAutomationService(automaticBackupsDirectory = missingAutomaticBackupsDirectory)
+
+            assertNull(automationService.findMostRecentBackupFile())
+        }
+
+    @Test
+    fun `findMostRecentBackupFile returns null when no automatic backup file exists yet`() =
+        runBlocking {
+            val automaticBackupsDirectory = Files.createTempDirectory("backupAutomationServiceTestEmpty")
+            val automationService = BackupAutomationService(automaticBackupsDirectory = automaticBackupsDirectory)
+
+            assertNull(automationService.findMostRecentBackupFile())
+        }
+
+    @Test
+    fun `findMostRecentBackupFile ignores files that do not match the automatic backup naming pattern`() =
+        runBlocking {
+            val automaticBackupsDirectory = Files.createTempDirectory("backupAutomationServiceTestUnrelated")
+            Files.write(automaticBackupsDirectory.resolve("not-a-backup.txt"), "irrelevant".toByteArray())
+            val automationService = BackupAutomationService(automaticBackupsDirectory = automaticBackupsDirectory)
+
+            assertNull(automationService.findMostRecentBackupFile())
+        }
+
+    @Test
+    fun `findMostRecentBackupFile returns the most recently modified automatic backup file`() =
+        runBlocking {
+            val automaticBackupsDirectory = Files.createTempDirectory("backupAutomationServiceTestMultiple")
+            val staleBackupFile = automaticBackupsDirectory.resolve("ambrosia-backup-1000.zip")
+            val recentBackupFile = automaticBackupsDirectory.resolve("ambrosia-backup-2000.zip")
+            Files.write(staleBackupFile, "stale-backup-bytes".toByteArray())
+            Files.write(recentBackupFile, "recent-backup-bytes".toByteArray())
+            Files.setLastModifiedTime(staleBackupFile, FileTime.from(Instant.now().minusSeconds(3600)))
+            Files.setLastModifiedTime(recentBackupFile, FileTime.from(Instant.now()))
+            val automationService = BackupAutomationService(automaticBackupsDirectory = automaticBackupsDirectory)
+
+            assertEquals(recentBackupFile, automationService.findMostRecentBackupFile())
         }
 }

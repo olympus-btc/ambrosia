@@ -1,11 +1,17 @@
 package pos.ambrosia.services
 
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import pos.ambrosia.datadir
 import pos.ambrosia.db.tables.BackupAutomationEntity
 import pos.ambrosia.models.BackupAutomationStatus
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
 
-class BackupAutomationService {
+class BackupAutomationService(
+    private val automaticBackupsDirectory: Path = Paths.get(datadir.toString(), AUTOMATIC_BACKUPS_DIRECTORY_NAME),
+) {
     private fun toStatus(entity: BackupAutomationEntity): BackupAutomationStatus =
         BackupAutomationStatus(
             enabled = entity.enabled,
@@ -69,7 +75,15 @@ class BackupAutomationService {
 
     private fun findOrCreateEntity(): BackupAutomationEntity = BackupAutomationEntity.findById(1) ?: BackupAutomationEntity.new(1) {}
 
+    fun findMostRecentBackupFile(): Path? {
+        if (!Files.exists(automaticBackupsDirectory)) return null
+        Files.newDirectoryStream(automaticBackupsDirectory, "ambrosia-backup-*.zip").use { candidateBackupFiles ->
+            return candidateBackupFiles.maxByOrNull { candidateBackupFile -> Files.getLastModifiedTime(candidateBackupFile) }
+        }
+    }
+
     companion object {
         const val DEFAULT_CADENCE_DAYS = 1
+        const val AUTOMATIC_BACKUPS_DIRECTORY_NAME = "automatic-backups"
     }
 }

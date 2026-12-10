@@ -95,11 +95,7 @@ fun Route.backup(
         post("/export") {
             val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
             val rolePassword = call.receive<RolePassword>()
-            val isAuthenticated = authService.authenticateByRole(userId, rolePassword.password.toCharArray())
-            if (isAuthenticated != true) {
-                call.respond(HttpStatusCode.Unauthorized)
-                return@post
-            }
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
 
             val operationId = call.request.headers[BACKUP_OPERATION_ID_HEADER]
             val onExportProgress = backupProgressReporter(operationId)
@@ -129,6 +125,28 @@ fun Route.backup(
                 }
             } finally {
                 operationId?.let { BackupProgressNotifier.unregister(it) }
+            }
+        }
+
+        post("/automation/latest") {
+            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val rolePassword = call.receive<RolePassword>()
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
+
+            val mostRecentAutomaticBackupFile = backupAutomationService.findMostRecentBackupFile()
+            if (mostRecentAutomaticBackupFile == null) {
+                call.respond(HttpStatusCode.NotFound, mapOf("message" to "No automatic backup is available yet"))
+                return@post
+            }
+
+            call.response.header(
+                HttpHeaders.ContentDisposition,
+                ContentDisposition.Attachment
+                    .withParameter(ContentDisposition.Parameters.FileName, mostRecentAutomaticBackupFile.fileName.toString())
+                    .toString(),
+            )
+            call.respondOutputStream(ContentType.Application.OctetStream, HttpStatusCode.OK) {
+                Files.copy(mostRecentAutomaticBackupFile, this)
             }
         }
 
@@ -170,11 +188,7 @@ fun Route.backup(
                     return@post
                 }
 
-                val isAuthenticated = authService.authenticateByRole(userId, rolePassword.toCharArray())
-                if (isAuthenticated != true) {
-                    call.respond(HttpStatusCode.Unauthorized)
-                    return@post
-                }
+                if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.toCharArray())) return@post
 
                 val importedManifest =
                     Files.newInputStream(backupFile).use { backupInputStream ->
@@ -233,6 +247,19 @@ private fun buildBackupFileName(businessName: String): String {
 }
 
 private fun ApplicationCall.backupActorUserId(): String? = principal<JWTPrincipal>()?.getClaim("userId", String::class)
+
+private suspend fun ApplicationCall.verifyRolePasswordOrRespondUnauthorized(
+    authService: AuthService,
+    userId: String,
+    rolePassword: CharArray,
+): Boolean {
+    val isAuthenticated = authService.authenticateByRole(userId, rolePassword)
+    if (isAuthenticated != true) {
+        respond(HttpStatusCode.Unauthorized)
+        return false
+    }
+    return true
+}
 
 fun receiveChannelToTempFile(
     channelProvider: () -> ByteReadChannel,

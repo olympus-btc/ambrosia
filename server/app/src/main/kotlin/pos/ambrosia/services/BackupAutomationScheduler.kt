@@ -48,7 +48,7 @@ class BackupAutomationScheduler(
         val now = System.currentTimeMillis()
         if (!backupAutomationService.isBackupDue(now)) return
 
-        val automaticBackupsDirectory = Paths.get(datadir.toString(), "automatic-backups")
+        val automaticBackupsDirectory = Paths.get(datadir.toString(), BackupAutomationService.AUTOMATIC_BACKUPS_DIRECTORY_NAME)
         val backupFile = automaticBackupsDirectory.resolve("ambrosia-backup-$now.zip")
 
         runCatching {
