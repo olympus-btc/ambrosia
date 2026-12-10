@@ -17,6 +17,8 @@ import {
 } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 const BILLING_CYCLES = ["weekly", "biweekly", "monthly"];
 const PAYMENT_METHODS = ["bank", "lightning"];
 
@@ -30,6 +32,7 @@ export function ClientFormModal({
   onSubmit,
 }) {
   const clientTranslations = useTranslations("freelanceClients");
+  const { selectListboxProps } = useHeroUILabels();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
   const isSubmittingRef = useRef(false);
@@ -99,6 +102,7 @@ export function ClientFormModal({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Select
+                listboxProps={selectListboxProps}
                 label={clientTranslations("modal.currencyLabel")}
                 selectedKeys={clientForm.currencyId ? [clientForm.currencyId] : []}
                 isRequired
@@ -147,6 +151,7 @@ export function ClientFormModal({
             <div className="space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-end gap-2">
                 <Select
+                  listboxProps={selectListboxProps}
                   label={clientTranslations("modal.paymentMethodsLabel")}
                   selectedKeys={selectedPaymentMethod ? [selectedPaymentMethod] : []}
                   errorMessage={clientTranslations("modal.paymentMethodsError")}

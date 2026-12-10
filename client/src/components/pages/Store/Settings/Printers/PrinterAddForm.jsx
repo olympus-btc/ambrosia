@@ -3,10 +3,13 @@
 import { Button, Card, CardBody, Select, SelectItem, Switch } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 const PRINTER_TYPES = ["CUSTOMER"];
 
 export function PrinterAddForm({ formState, data, loading, saving }) {
   const settingsTranslations = useTranslations("settings");
+  const { selectListboxProps } = useHeroUILabels();
   const {
     printerType, printerName, isDefault, enabled,
     onPrinterTypeChange, onPrinterNameChange,
@@ -42,6 +45,7 @@ export function PrinterAddForm({ formState, data, loading, saving }) {
         </Select>
 
         <Select
+          listboxProps={selectListboxProps}
           label={settingsTranslations("cardPrinters.nameLabel")}
           value={printerName}
           onChange={(e) => onPrinterNameChange(e.target.value)}

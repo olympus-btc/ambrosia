@@ -2,6 +2,7 @@
 
 import { Button, Select, SelectItem } from "@heroui/react";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 import { RequirePermission } from "@/hooks/usePermission";
 
 export function TemplateList({
@@ -13,6 +14,7 @@ export function TemplateList({
   onNew,
   settingsTranslations,
 }) {
+  const { selectListboxProps } = useHeroUILabels();
   const handleSelectionChange = (event) => {
     const templateId = event.target.value;
     if (!templateId) return;
@@ -29,6 +31,7 @@ export function TemplateList({
       )}
       <div className="flex flex-col gap-3">
         <Select
+          listboxProps={selectListboxProps}
           label={settingsTranslations("templates.listTitle")}
           placeholder={settingsTranslations("templates.selectPlaceholder")}
           selectedKeys={selectedId ? [selectedId] : []}

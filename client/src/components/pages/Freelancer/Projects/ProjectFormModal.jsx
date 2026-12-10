@@ -17,6 +17,8 @@ import {
 } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 const PROJECT_STATUSES = ["pending", "in_progress", "done", "paid", "cancelled"];
 
 export function ProjectFormModal({
@@ -29,6 +31,7 @@ export function ProjectFormModal({
   projectForm,
 }) {
   const projectTranslations = useTranslations("freelanceProjects");
+  const { selectListboxProps } = useHeroUILabels();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
   const isEditMode = mode === "edit";
@@ -72,6 +75,7 @@ export function ProjectFormModal({
         <ModalBody>
           <form className="space-y-4" onSubmit={handleSubmit}>
             <Select
+              listboxProps={selectListboxProps}
               label={projectTranslations("modal.clientLabel")}
               selectedKeys={projectForm.clientId ? [projectForm.clientId] : []}
               isRequired
