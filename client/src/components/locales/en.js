@@ -49,6 +49,15 @@ const componentsEn = {
     refresh: "Refresh",
     view: "View",
   },
+  heroUILabels: {
+    noMatchingOptions: "No results found.",
+    noAvailableOptions: "No options available.",
+    clearValue: "Clear",
+    previousPage: "Previous page",
+    nextPage: "Next page",
+    morePages: "More pages",
+    page: "Page",
+  },
   paymentMethods: {
     cash: "Cash",
     creditCard: "Credit Card",
