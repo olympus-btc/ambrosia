@@ -4,6 +4,19 @@ const freelancerSettingsEn = {
     categories: {
       payoutAccounts: "Payment methods",
     },
+    cardLightningInvoiceExpiry: {
+      title: "Lightning invoice payment term",
+      description: "How long your clients have to pay a Lightning invoice before its QR code expires. You can adjust it on each invoice.",
+      label: "Payment due in",
+      singleDayUnit: "day",
+      multipleDaysUnit: "days",
+      longExpiryWarning: "The amount in sats is locked at the Bitcoin rate of the day the invoice is generated.",
+      saveButton: "Save",
+      successTitle: "Payment term updated",
+      successDescription: "The Lightning invoice payment term was saved successfully.",
+      errorTitle: "Error",
+      errorDescription: "The Lightning invoice payment term could not be saved.",
+    },
     cardInfo: {
       title: "Business information",
       name: "Name",

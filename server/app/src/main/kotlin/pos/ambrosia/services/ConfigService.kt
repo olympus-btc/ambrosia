@@ -24,6 +24,7 @@ class ConfigService {
             customTipDefaultType = entity.customTipDefaultType,
             priceStep = entity.priceStep,
             dailySessionResetHour = entity.dailySessionResetHour,
+            lightningInvoiceExpiryDays = entity.lightningInvoiceExpiryDays,
         )
 
     fun getConfig(): Config? =
@@ -49,6 +50,7 @@ class ConfigService {
             entity.customTipDefaultType = config.customTipDefaultType
             entity.priceStep = config.priceStep
             entity.dailySessionResetHour = config.dailySessionResetHour
+            entity.lightningInvoiceExpiryDays = config.lightningInvoiceExpiryDays
             true
         }
 

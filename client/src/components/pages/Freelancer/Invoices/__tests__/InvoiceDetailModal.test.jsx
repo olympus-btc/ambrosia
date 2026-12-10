@@ -22,6 +22,7 @@ jest.mock("next-intl", () => ({
 }));
 
 jest.mock("@heroui/react", () => ({
+  Chip: ({ children: chipLabel }) => <span>{chipLabel}</span>,
   Button: ({ children, isDisabled, onPress }) => (
     <button type="button" disabled={isDisabled} onClick={onPress}>{children}</button>
   ),
@@ -57,6 +58,13 @@ const invoice = {
   }],
 };
 
+const lightningInvoice = {
+  ...invoice,
+  paymentMethod: "lightning",
+  payoutSnapshot: null,
+  bolt11: "lnbc1invoice",
+};
+
 describe("InvoiceDetailModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -81,6 +89,47 @@ describe("InvoiceDetailModal", () => {
     expect(printHtmlDocument).toHaveBeenCalledWith(expect.objectContaining({
       htmlContent: expect.stringContaining("Development"),
     }));
+  });
+
+  it("shows when an active Lightning invoice expires", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={{ ...lightningInvoice, lightningInvoiceExpiresAt: Date.now() + 86_400_000 }}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/^lightningExpiresOn .+/)).toBeInTheDocument();
+    expect(screen.queryByText("lightningExpired")).not.toBeInTheDocument();
+  });
+
+  it("flags an unpaid Lightning invoice whose QR code already expired", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={{ ...lightningInvoice, lightningInvoiceExpiresAt: Date.now() - 86_400_000 }}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("lightningExpired")).toBeInTheDocument();
+  });
+
+  it("does not flag a paid Lightning invoice as expired", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={{ ...lightningInvoice, status: "paid", lightningInvoiceExpiresAt: Date.now() - 86_400_000 }}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("lightningExpired")).not.toBeInTheDocument();
+    expect(screen.getByText(/^lightningExpiresOn .+/)).toBeInTheDocument();
   });
 
   it("disables print while invoice details are loading", () => {

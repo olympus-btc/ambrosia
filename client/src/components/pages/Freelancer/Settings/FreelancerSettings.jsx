@@ -12,6 +12,7 @@ import { TUTORIAL_TOUR } from "@components/shared/Settings/Tutorials/tutorialTou
 import { FREELANCER_HOME_ROUTE } from "../routes";
 
 import { FreelancerInfo } from "./FreelancerInfo";
+import { LightningInvoiceExpiryCard } from "./LightningInvoiceExpiry";
 import { PayoutAccounts } from "./PayoutAccounts";
 
 const FREELANCER_TUTORIAL_TOURS = [TUTORIAL_TOUR.SEED];
@@ -31,6 +32,7 @@ export function FreelancerSettings() {
           <FreelancerInfo />
           <Currency />
           <DailySessionResetCard />
+          <LightningInvoiceExpiryCard />
         </>
       ),
     },

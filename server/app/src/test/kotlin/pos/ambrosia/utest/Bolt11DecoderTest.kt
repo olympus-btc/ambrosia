@@ -49,6 +49,23 @@ class Bolt11DecoderTest {
     }
 
     @Test
+    fun `extractExpiresAtMillis returns null for blank or malformed invoices`() {
+        assertNull(Bolt11Decoder.extractExpiresAtMillis(null))
+        assertNull(Bolt11Decoder.extractExpiresAtMillis("   "))
+        assertNull(Bolt11Decoder.extractExpiresAtMillis("not-a-bolt11-invoice"))
+    }
+
+    @Test
+    fun `extractExpiresAtMillis adds the encoded expiry to the invoice timestamp`() {
+        assertEquals((1_496_314_658L + 60) * 1000, Bolt11Decoder.extractExpiresAtMillis(invoiceWithDescription))
+    }
+
+    @Test
+    fun `extractExpiresAtMillis falls back to the default bolt11 expiry when none is encoded`() {
+        assertEquals((1_496_314_658L + 3_600) * 1000, Bolt11Decoder.extractExpiresAtMillis(invoiceWithDescriptionHash))
+    }
+
+    @Test
     fun `decodeInvoice returns null for null input`() {
         assertNull(Bolt11Decoder.decodeInvoice(null))
     }

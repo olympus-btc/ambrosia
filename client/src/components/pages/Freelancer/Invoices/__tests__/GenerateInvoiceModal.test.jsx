@@ -10,6 +10,12 @@ jest.mock("@/components/hooks/useBitcoinPrice", () => ({
   useBitcoinPrice: () => ({ currentRate: 47183, isLoading: false }),
 }));
 
+jest.mock("@/providers/configurations/configurationsProvider", () => ({
+  useConfigurations: () => ({
+    config: { businessName: "Alice Freelance", lightningInvoiceExpiryDays: 14 },
+  }),
+}));
+
 let mockRenderedPeriodErrorMessage;
 let mockRenderedPeriodCalendarProps;
 
@@ -45,34 +51,52 @@ jest.mock("@heroui/react", () => ({
   ModalContent: ({ children: modalSections }) => <div>{modalSections}</div>,
   ModalFooter: ({ children: modalFooterActions }) => <div>{modalFooterActions}</div>,
   ModalHeader: ({ children: modalTitle }) => <h2>{modalTitle}</h2>,
-  Select: ({ label: selectLabel, children: selectOptions, selectedKeys: selectedOptionKeys }) => (
-    <select aria-label={selectLabel} value={selectedOptionKeys?.[0] ?? ""} onChange={() => {}}>
-      {[].concat(selectOptions).flat().map((selectOption) => (
-        <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
-      ))}
-    </select>
+  Select: ({
+    label: selectLabel,
+    children: selectOptions,
+    description: selectDescription,
+    onSelectionChange: onSelectOptionChange,
+    selectedKeys: selectedOptionKeys,
+  }) => (
+    <>
+      <select
+        aria-label={selectLabel}
+        value={selectedOptionKeys?.[0] ?? ""}
+        onChange={(selectChangeEvent) => onSelectOptionChange(new Set([selectChangeEvent.target.value]))}
+      >
+        {selectOptions.map((selectOption) => (
+          <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
+        ))}
+      </select>
+      {selectDescription && <p>{selectDescription}</p>}
+    </>
   ),
   SelectItem: ({ children: selectOptionLabel }) => selectOptionLabel,
 }));
 
 const lightningClient = { id: "client-alice", name: "Alice", paymentMethod: "lightning", currencyId: "currency-usd" };
+const bankClient = { id: "client-bob", name: "Bob", paymentMethod: "bank", currencyId: "currency-usd" };
 const currencies = [{ id: "currency-usd", acronym: "USD" }];
+const bankPayoutAccount = { id: "payout-bob", type: "bank", accountHolder: "Bob" };
 const invoicePreview = { lineItems: [], totalCents: 10000, currencyAcronym: "USD" };
 
-function renderGenerateInvoiceModal() {
-  const onPreview = jest.fn().mockResolvedValue(invoicePreview);
+function renderGenerateInvoiceModal({
+  clients = [lightningClient],
+  onPreview = jest.fn().mockResolvedValue(invoicePreview),
+  onSubmit = jest.fn().mockResolvedValue({}),
+} = {}) {
   render(
     <GenerateInvoiceModal
-      clients={[lightningClient]}
+      clients={clients}
       currencies={currencies}
       isOpen
       onClose={jest.fn()}
       onPreview={onPreview}
-      onSubmit={jest.fn().mockResolvedValue({})}
-      payoutAccounts={[]}
+      onSubmit={onSubmit}
+      payoutAccounts={[bankPayoutAccount]}
     />,
   );
-  return { onPreview };
+  return { onPreview, onSubmit };
 }
 
 function selectBillingPeriod(billingPeriodRange) {
@@ -167,5 +191,70 @@ describe("GenerateInvoiceModal billing period", () => {
     selectBillingPeriod("");
 
     expect(screen.getByRole("button", { name: "generate.previewButton" })).toBeDisabled();
+  });
+});
+
+describe("GenerateInvoiceModal Lightning payment term", () => {
+  it("pre-fills the Lightning payment term from the business configuration", () => {
+    renderGenerateInvoiceModal();
+    selectBillingPeriod("2026-11-01/2026-11-30");
+
+    expect(screen.getByLabelText("generate.lightningInvoiceExpiryLabel")).toHaveValue("14");
+    expect(screen.getByText("generate.lightningInvoiceLongExpiryWarning")).toBeInTheDocument();
+    expect(screen.getByText(
+      /^generate\.lightningInvoiceExpirySummary .+ \(14 generate\.lightningInvoiceExpiryMultipleDaysUnit\)$/,
+    )).toBeInTheDocument();
+  });
+
+  it("sends the selected Lightning payment term when previewing and generating the invoice", async () => {
+    const { onPreview, onSubmit } = renderGenerateInvoiceModal();
+    selectBillingPeriod("2026-11-01/2026-11-30");
+
+    fireEvent.change(screen.getByLabelText("generate.lightningInvoiceExpiryLabel"), { target: { value: "3" } });
+    expect(screen.getByText(/^generate\.lightningInvoiceExpiresOn .+/)).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+    await waitFor(() => {
+      expect(onPreview).toHaveBeenCalledWith(expect.objectContaining({ lightningInvoiceExpiryDays: 3 }));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.submitButton" }));
+    });
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+        clientId: "client-alice",
+        exchangeRate: 47183,
+        lightningInvoiceExpiryDays: 3,
+      }));
+    });
+  });
+
+  it("keeps the preview when only the Lightning payment term changes", async () => {
+    renderGenerateInvoiceModal();
+    selectBillingPeriod("2026-11-01/2026-11-30");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+    fireEvent.change(screen.getByLabelText("generate.lightningInvoiceExpiryLabel"), { target: { value: "30" } });
+
+    expect(screen.getByText("generate.previewTitle")).toBeInTheDocument();
+  });
+
+  it("hides the Lightning payment term for bank transfer clients", async () => {
+    const { onPreview } = renderGenerateInvoiceModal({ clients: [bankClient] });
+    selectBillingPeriod("2026-11-01/2026-11-30");
+
+    expect(screen.queryByLabelText("generate.lightningInvoiceExpiryLabel")).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+    await waitFor(() => {
+      expect(onPreview).toHaveBeenCalledWith(expect.not.objectContaining({ lightningInvoiceExpiryDays: expect.anything() }));
+    });
   });
 });

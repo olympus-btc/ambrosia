@@ -13,6 +13,7 @@ import io.ktor.server.routing.routing
 import pos.ambrosia.models.Config
 import pos.ambrosia.models.PublicConfig
 import pos.ambrosia.services.ConfigService
+import pos.ambrosia.utils.LightningInvoiceExpiry
 import pos.ambrosia.utils.authorizePermission
 import pos.ambrosia.utils.getCurrentUser
 import java.time.ZoneId
@@ -80,6 +81,10 @@ fun Route.config(configService: ConfigService) {
             }
             if (!isDailySessionResetHourValid(config.dailySessionResetHour)) {
                 call.respond(HttpStatusCode.BadRequest, "Invalid daily session reset hour")
+                return@put
+            }
+            if (!LightningInvoiceExpiry.isAllowed(config.lightningInvoiceExpiryDays)) {
+                call.respond(HttpStatusCode.BadRequest, "Invalid lightning invoice expiry days")
                 return@put
             }
             val isUpdated = configService.updateConfig(config)

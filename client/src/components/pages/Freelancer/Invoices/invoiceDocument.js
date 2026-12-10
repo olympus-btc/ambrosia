@@ -6,9 +6,10 @@ import {
   formatInvoicePeriod,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
+import { formatLightningInvoiceExpiresAt } from "./lightningInvoiceExpiry";
 
-export function escapeHtml(rawValue) {
-  return String(rawValue ?? "")
+export function escapeHtml(valueToEscape) {
+  return String(valueToEscape ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -106,12 +107,19 @@ function buildLightningQrCodeMarkup(lightningInvoice) {
   }
 }
 
+function buildLightningValidUntilMarkup(invoice, documentTranslations) {
+  if (!invoice?.lightningInvoiceExpiresAt) return "";
+
+  return `<p style="color:#374151;font-size:13px;margin:0 0 10px;"><strong>${escapeHtml(documentTranslations.lightningValidUntil)}:</strong> ${escapeHtml(formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt))}</p>`;
+}
+
 function buildLightningInstructionsMarkup(invoice, documentTranslations) {
   if (!invoice?.bolt11) return "";
 
   return `
     <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
       <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(documentTranslations.lightningDetails)}</h2>
+      ${buildLightningValidUntilMarkup(invoice, documentTranslations)}
       <div style="align-items:flex-start;display:flex;gap:16px;">
         ${buildLightningQrCodeMarkup(invoice.bolt11)}
         <p style="background:#f3f4f6;border-radius:6px;box-sizing:border-box;flex:1;font-family:monospace;font-size:12px;line-height:1.5;margin:0;min-width:0;overflow-wrap:anywhere;padding:10px;white-space:normal;word-break:break-word;">${escapeHtml(invoice.bolt11)}</p>

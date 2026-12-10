@@ -2,6 +2,7 @@ package pos.ambrosia.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import pos.ambrosia.utils.LightningInvoiceExpiry
 import pos.ambrosia.utils.requireMaxLength
 import java.time.Instant
 
@@ -743,6 +744,7 @@ data class Config(
     val customTipDefaultType: String = "percentage",
     val priceStep: Double = 0.01,
     val dailySessionResetHour: Int = 6,
+    val lightningInvoiceExpiryDays: Int = LightningInvoiceExpiry.DEFAULT_DAYS,
 ) {
     init {
         requireMaxLength(businessType, 20, "businessType")
@@ -914,6 +916,7 @@ data class CreateFreelanceInvoiceRequest(
     val payoutAccountId: String? = null,
     val exchangeRate: Double? = null,
     val exchangeRateCurrency: String? = null,
+    val lightningInvoiceExpiryDays: Int? = null,
 ) {
     init {
         requireMaxLength(exchangeRateCurrency, 10, "exchangeRateCurrency")
@@ -981,6 +984,7 @@ data class FreelanceInvoiceResponse(
     val paymentMethod: String,
     val paymentHash: String? = null,
     val bolt11: String? = null,
+    val lightningInvoiceExpiresAt: Long? = null,
     val createdAt: String,
     val lineItems: List<FreelanceInvoiceLineItemResponse> = emptyList(),
 )

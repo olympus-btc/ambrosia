@@ -4,6 +4,19 @@ const freelancerSettingsEs = {
     categories: {
       payoutAccounts: "Métodos de cobro",
     },
+    cardLightningInvoiceExpiry: {
+      title: "Plazo de pago de facturas Lightning",
+      description: "Tiempo que tienen tus clientes para pagar una factura Lightning antes de que su código QR expire. Puedes ajustarlo en cada factura.",
+      label: "El pago vence en",
+      singleDayUnit: "día",
+      multipleDaysUnit: "días",
+      longExpiryWarning: "El monto en sats queda fijo con el tipo de cambio de Bitcoin del día en que se genera la factura.",
+      saveButton: "Guardar",
+      successTitle: "Plazo de pago actualizado",
+      successDescription: "El plazo de pago de facturas Lightning se guardó correctamente.",
+      errorTitle: "Error",
+      errorDescription: "No se pudo guardar el plazo de pago de facturas Lightning.",
+    },
     cardInfo: {
       title: "Información del negocio",
       name: "Nombre",

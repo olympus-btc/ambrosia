@@ -16,6 +16,7 @@ const documentTranslations = {
   noLineItems: "No line items",
   bankDetails: "Bank transfer details",
   lightningDetails: "Lightning invoice",
+  lightningValidUntil: "Valid until",
   accountHolder: "Account holder",
   bankName: "Bank",
   accountNumber: "Account number",
@@ -101,6 +102,44 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
     expect(invoiceHtmlDocument).toContain("viewBox=");
     expect(invoiceHtmlDocument).toContain("overflow-wrap:anywhere");
     expect(invoiceHtmlDocument).toContain("word-break:break-word");
+  });
+
+  it("renders the Lightning invoice expiry date when it is known", () => {
+    const lightningInvoiceExpiresAt = Date.UTC(2026, 11, 14, 18, 0);
+    const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
+      businessConfig,
+      documentTranslations,
+      invoice: {
+        invoiceNumber: "2026-0003",
+        clientName: "Acme",
+        currencyAcronym: "USD",
+        totalCents: 1000,
+        paymentMethod: "lightning",
+        bolt11: "lnbc1invoice",
+        lightningInvoiceExpiresAt,
+        lineItems: [],
+      },
+    });
+
+    expect(invoiceHtmlDocument).toContain("Valid until");
+    expect(invoiceHtmlDocument).toContain(
+      new Date(lightningInvoiceExpiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+    );
+  });
+
+  it("omits the Lightning expiry line when the expiry date is unknown", () => {
+    const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
+      businessConfig,
+      documentTranslations,
+      invoice: {
+        invoiceNumber: "2026-0004",
+        paymentMethod: "lightning",
+        bolt11: "lnbc1invoice",
+        lineItems: [],
+      },
+    });
+
+    expect(invoiceHtmlDocument).not.toContain("Valid until");
   });
 
   it("escapes unsafe text values", () => {

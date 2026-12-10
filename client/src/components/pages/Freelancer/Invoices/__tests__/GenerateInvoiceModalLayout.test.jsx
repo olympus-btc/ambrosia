@@ -10,6 +10,12 @@ jest.mock("@/components/hooks/useBitcoinPrice", () => ({
   useBitcoinPrice: () => ({ currentRate: 47183, isLoading: false }),
 }));
 
+jest.mock("@/providers/configurations/configurationsProvider", () => ({
+  useConfigurations: () => ({
+    config: { lightningInvoiceExpiryDays: 14 },
+  }),
+}));
+
 let mockRenderedModalProps;
 
 jest.mock("@heroui/react", () => ({
@@ -39,7 +45,7 @@ jest.mock("@heroui/react", () => ({
   ModalHeader: ({ children: modalTitle }) => <h2>{modalTitle}</h2>,
   Select: ({ label: selectLabel, children: selectOptions, selectedKeys: selectedOptionKeys }) => (
     <select aria-label={selectLabel} value={selectedOptionKeys?.[0] ?? ""} onChange={() => {}}>
-      {[].concat(selectOptions).flat().map((selectOption) => (
+      {selectOptions.map((selectOption) => (
         <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
       ))}
     </select>

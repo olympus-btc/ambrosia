@@ -43,7 +43,9 @@ import pos.ambrosia.models.FreelanceInvoiceResponse
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
 import pos.ambrosia.models.WalletInvoiceRate
 import pos.ambrosia.models.phoenix.CreateInvoiceRequest
+import pos.ambrosia.utils.Bolt11Decoder
 import pos.ambrosia.utils.InvalidTimeEntryException
+import pos.ambrosia.utils.LightningInvoiceExpiry
 import pos.ambrosia.utils.ResourceNotFoundException
 import pos.ambrosia.utils.SecretsCipher
 import java.math.BigDecimal
@@ -58,6 +60,7 @@ class FreelanceInvoiceService(
     private val environment: ApplicationEnvironment,
     private val lightningBackend: LightningBackend = ActiveLightningBackend,
     private val walletRateService: WalletRateService = WalletRateService(),
+    private val configService: ConfigService = ConfigService(),
 ) {
     private val fieldEncryptionKey by lazy { SecretsCipher.deriveFieldEncryptionKey(environment.config.property("secret").getString()) }
 
@@ -198,6 +201,7 @@ class FreelanceInvoiceService(
             createFreelanceInvoiceRequest.exchangeRateCurrency
                 ?.takeIf { requestedExchangeRateCurrency -> requestedExchangeRateCurrency.isNotBlank() }
                 ?: throw InvalidTimeEntryException("exchangeRateCurrency is required for Lightning invoices")
+        val lightningInvoiceExpiryDays = resolveLightningInvoiceExpiryDays(createFreelanceInvoiceRequest)
         val fiatAmount = preparedFreelanceInvoice.totalCents.toDouble() / 100
         val satoshiAmount = calculateSatoshiAmount(preparedFreelanceInvoice.totalCents, exchangeRate)
         val createdLightningInvoice =
@@ -205,6 +209,7 @@ class FreelanceInvoiceService(
                 CreateInvoiceRequest(
                     description = "Freelance invoice ${preparedFreelanceInvoice.periodStart} to ${preparedFreelanceInvoice.periodEnd}",
                     amountSat = satoshiAmount,
+                    expirySeconds = LightningInvoiceExpiry.toSeconds(lightningInvoiceExpiryDays),
                     exchangeRate = exchangeRate,
                     exchangeRateCurrency = exchangeRateCurrency,
                     fiatAmount = fiatAmount,
@@ -219,6 +224,17 @@ class FreelanceInvoiceService(
             exchangeRateCurrency = exchangeRateCurrency,
             fiatAmount = fiatAmount,
         )
+    }
+
+    private fun resolveLightningInvoiceExpiryDays(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): Int {
+        val lightningInvoiceExpiryDays =
+            createFreelanceInvoiceRequest.lightningInvoiceExpiryDays
+                ?: configService.getConfig()?.lightningInvoiceExpiryDays
+                ?: LightningInvoiceExpiry.DEFAULT_DAYS
+        if (!LightningInvoiceExpiry.isAllowed(lightningInvoiceExpiryDays)) {
+            throw InvalidTimeEntryException("lightningInvoiceExpiryDays must be one of ${LightningInvoiceExpiry.ALLOWED_DAYS}")
+        }
+        return lightningInvoiceExpiryDays
     }
 
     private fun persistDraftFreelanceInvoice(
@@ -591,6 +607,7 @@ class FreelanceInvoiceService(
             paymentMethod = invoice.paymentMethod,
             paymentHash = invoice.paymentHash,
             bolt11 = invoice.bolt11,
+            lightningInvoiceExpiresAt = Bolt11Decoder.extractExpiresAtMillis(invoice.bolt11),
             createdAt = invoice.createdAt,
             lineItems =
                 resolvedInvoiceLineItems.map { invoiceLineItem ->
