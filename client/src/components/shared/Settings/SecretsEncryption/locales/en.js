@@ -17,6 +17,7 @@ const secretsEncryptionCardEn = {
     activateButton: "Activate encryption",
     activateSuccess: "Secrets encryption is now active",
     activateError: "Could not activate secrets encryption",
+    activateAlreadyActive: "Encryption was already active — refreshing the status",
     lockedDescription: "Secrets are encrypted and currently locked. Enter the unlock password to make them available again.",
     unlockButton: "Unlock",
     unlockSuccess: "Secrets unlocked",

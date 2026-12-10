@@ -79,6 +79,7 @@ object SecretsStore {
         replaceConfFileProperty(ambrosiaConfigFile, secretName, SecretsCipher.encrypt(plaintextValue, secretKey))
     }
 
+    @Synchronized
     fun activateEncryption(
         unlockPassword: CharArray,
         plaintextValues: Map<String, String>,

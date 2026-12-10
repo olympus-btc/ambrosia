@@ -212,6 +212,44 @@ describe("SecretsEncryptionCardDetails", () => {
       expect(addToast).toHaveBeenCalledWith(
         expect.objectContaining({ color: "danger", description: "Could not reach the server" }),
       );
+      expect(secretsService.getSecretsStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it("refreshes the status and shows the locked form when the server reports a conflict", async () => {
+      secretsService.activateSecretsEncryption.mockRejectedValue(
+        Object.assign(new Error("Secrets encryption already active"), { status: 409 }),
+      );
+      secretsService.getSecretsStatus.mockResolvedValue({ encryptionActive: true, locked: true });
+      const { addToast } = require("@heroui/react");
+
+      await act(async () => {
+        fireEvent.click(screen.getByText("secretsEncryptionCard.activateButton"));
+      });
+
+      expect(secretsService.getSecretsStatus).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("secretsEncryptionCard.lockedDescription")).toBeInTheDocument();
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({ color: "warning", description: "secretsEncryptionCard.activateAlreadyActive" }),
+      );
+      expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ color: "danger" }));
+    });
+
+    it("shows the confirmed state and dispatches the unlocked event when the conflict refresh reports unlocked secrets", async () => {
+      secretsService.activateSecretsEncryption.mockRejectedValue(
+        Object.assign(new Error("Secrets encryption already active"), { status: 409 }),
+      );
+      secretsService.getSecretsStatus.mockResolvedValue({ encryptionActive: true, locked: false });
+      const dispatchEventSpy = jest.spyOn(window, "dispatchEvent");
+
+      await act(async () => {
+        fireEvent.click(screen.getByText("secretsEncryptionCard.activateButton"));
+      });
+
+      expect(screen.getByText("secretsEncryptionCard.unlockedDescription")).toBeInTheDocument();
+      expect(dispatchEventSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: secretsService.SECRETS_UNLOCKED_EVENT }),
+      );
+      dispatchEventSpy.mockRestore();
     });
   });
 

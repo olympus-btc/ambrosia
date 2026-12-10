@@ -11,6 +11,8 @@ import pos.ambrosia.utils.SecretsEncryptionAlreadyActiveException
 import pos.ambrosia.utils.SecretsLockedException
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -103,6 +105,41 @@ class SecretsStoreTest {
         }
 
         assertEquals(configAfterFirstActivation, configFile.readText())
+        assertEquals("remote-password", SecretsStore.getSecretOrNull("phoenixd-password"))
+    }
+
+    @Test
+    fun `concurrent activations let exactly one request through and keep the secret recoverable`() {
+        val threadCount = 8
+        val ready = CountDownLatch(threadCount)
+        val start = CountDownLatch(1)
+        val successes = AtomicInteger()
+        val conflicts = AtomicInteger()
+        val threads =
+            (1..threadCount).map {
+                Thread {
+                    ready.countDown()
+                    start.await()
+                    runCatching {
+                        SecretsStore.activateEncryption(
+                            "correct-unlock-password".toCharArray(),
+                            mapOf("phoenixd-password" to "remote-password"),
+                        )
+                    }.onSuccess {
+                        successes.incrementAndGet()
+                    }.onFailure { failure ->
+                        if (failure is SecretsEncryptionAlreadyActiveException) conflicts.incrementAndGet()
+                    }
+                }
+            }
+
+        threads.forEach { it.start() }
+        ready.await()
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(1, successes.get())
+        assertEquals(threadCount - 1, conflicts.get())
         assertEquals("remote-password", SecretsStore.getSecretOrNull("phoenixd-password"))
     }
 
