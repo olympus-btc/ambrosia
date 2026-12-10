@@ -4,8 +4,10 @@ import kotlinx.io.files.Path
 import org.bouncycastle.util.encoders.Hex
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.config.readConfValues
 import pos.ambrosia.services.SecretsStore
 import pos.ambrosia.utils.SecretsCipher
+import pos.ambrosia.utils.SecretsEncryptionAlreadyActiveException
 import pos.ambrosia.utils.SecretsLockedException
 import java.io.File
 import java.nio.file.Files
@@ -88,6 +90,33 @@ class SecretsStoreTest {
         SecretsStore.activateEncryption("correct-unlock-password".toCharArray(), mapOf("phoenixd-password" to "remote-password"))
 
         assertEquals("remote-password", SecretsStore.getSecretOrNull("phoenixd-password"))
+    }
+
+    @Test
+    fun `a second activation throws a conflict and keeps the original secret recoverable`() {
+        SecretsStore.activateEncryption("correct-unlock-password".toCharArray(), mapOf("phoenixd-password" to "remote-password"))
+        val configAfterFirstActivation = configFile.readText()
+        val envelopesReadFromDisk = readConfValues(SecretsStore.ambrosiaConfigFile)
+
+        assertFailsWith<SecretsEncryptionAlreadyActiveException> {
+            SecretsStore.activateEncryption("another-unlock-password".toCharArray(), envelopesReadFromDisk)
+        }
+
+        assertEquals(configAfterFirstActivation, configFile.readText())
+        assertEquals("remote-password", SecretsStore.getSecretOrNull("phoenixd-password"))
+    }
+
+    @Test
+    fun `a second activation throws a conflict even when the store is locked`() {
+        SecretsStore.activateEncryption("correct-unlock-password".toCharArray(), mapOf("phoenixd-password" to "remote-password"))
+        SecretsStore.lockForTesting()
+        val envelopesReadFromDisk = readConfValues(SecretsStore.ambrosiaConfigFile)
+
+        assertFailsWith<SecretsEncryptionAlreadyActiveException> {
+            SecretsStore.activateEncryption("another-unlock-password".toCharArray(), envelopesReadFromDisk)
+        }
+
+        assertTrue(SecretsStore.isLocked())
     }
 
     @Test

@@ -42,6 +42,7 @@ import pos.ambrosia.utils.PrintTicketException
 import pos.ambrosia.utils.ProductIsBundleComponentException
 import pos.ambrosia.utils.RequestValidationException
 import pos.ambrosia.utils.ResourceNotFoundException
+import pos.ambrosia.utils.SecretsEncryptionAlreadyActiveException
 import pos.ambrosia.utils.SecretsLockedException
 import pos.ambrosia.utils.TimeEntryLockedException
 import pos.ambrosia.utils.UnauthorizedApiException
@@ -92,6 +93,13 @@ fun Application.handler() {
         exception<SecretsLockedException> { applicationCall, thrownException ->
             logger.warn("Locked secrets access rejected: ${thrownException.message}")
             applicationCall.respond(HttpStatusCode.Conflict, Message(thrownException.message ?: "Secrets are locked"))
+        }
+        exception<SecretsEncryptionAlreadyActiveException> { applicationCall, thrownException ->
+            logger.warn("Secrets encryption activation rejected: ${thrownException.message}")
+            applicationCall.respond(
+                HttpStatusCode.Conflict,
+                Message(thrownException.message ?: "Secrets encryption already active"),
+            )
         }
         exception<MalformedSecretsEnvelopeException> { applicationCall, thrownException ->
             logger.error("Malformed secrets envelope on decrypt: ${thrownException.message}")

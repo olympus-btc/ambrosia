@@ -7,6 +7,7 @@ import pos.ambrosia.config.replaceConfFileProperty
 import pos.ambrosia.config.writeConfValues
 import pos.ambrosia.datadir
 import pos.ambrosia.utils.SecretsCipher
+import pos.ambrosia.utils.SecretsEncryptionAlreadyActiveException
 import pos.ambrosia.utils.SecretsLockedException
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicReference
@@ -82,6 +83,10 @@ object SecretsStore {
         unlockPassword: CharArray,
         plaintextValues: Map<String, String>,
     ) {
+        if (isEncryptionActive()) {
+            throw SecretsEncryptionAlreadyActiveException()
+        }
+
         val kdfSalt = ByteArray(KDF_SALT_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
         val secretKey = SecretsCipher.deriveKey(unlockPassword, kdfSalt)
 

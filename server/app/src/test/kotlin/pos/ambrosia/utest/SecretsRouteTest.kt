@@ -210,4 +210,56 @@ class SecretsRouteTest {
 
             assertEquals(HttpStatusCode.OK, unlockResponse.status)
         }
+
+    @Test
+    fun `activate on an already active store returns conflict without rewriting the config`() =
+        testApplication {
+            val walletAccessToken = installWalletAuth()
+            application { installTestSecretsRoutes() }
+            configFile.writeText("phoenixd-password=remote-password\n")
+
+            val firstResponse =
+                client.post("/secrets/activate") {
+                    withWalletAuthCookie(walletAccessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"unlockPassword":"correct-unlock-password"}""")
+                }
+            assertEquals(HttpStatusCode.OK, firstResponse.status)
+            val configAfterFirstActivation = configFile.readText()
+
+            val secondResponse =
+                client.post("/secrets/activate") {
+                    withWalletAuthCookie(walletAccessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"unlockPassword":"another-unlock-password"}""")
+                }
+
+            assertEquals(HttpStatusCode.Conflict, secondResponse.status)
+            assertEquals(configAfterFirstActivation, configFile.readText())
+        }
+
+    @Test
+    fun `activate on an already active and locked store returns conflict`() =
+        testApplication {
+            val walletAccessToken = installWalletAuth()
+            application { installTestSecretsRoutes() }
+            configFile.writeText("phoenixd-password=remote-password\n")
+
+            client.post("/secrets/activate") {
+                withWalletAuthCookie(walletAccessToken)
+                contentType(ContentType.Application.Json)
+                setBody("""{"unlockPassword":"correct-unlock-password"}""")
+            }
+            SecretsStore.lockForTesting()
+
+            val secondResponse =
+                client.post("/secrets/activate") {
+                    withWalletAuthCookie(walletAccessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"unlockPassword":"correct-unlock-password"}""")
+                }
+
+            assertEquals(HttpStatusCode.Conflict, secondResponse.status)
+            assertTrue(SecretsStore.isLocked())
+        }
 }
