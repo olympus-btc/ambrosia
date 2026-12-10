@@ -8,6 +8,7 @@ import { Button, NumberInput, addToast } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
 import { useTurn } from "@/hooks/turn/useTurn";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 export default function OpenTurnForm({ onOpened }) {
   const [initialAmount, setInitialAmount] = useState(0);
@@ -65,6 +66,7 @@ export default function OpenTurnForm({ onOpened }) {
         <NumberInput
           label={shiftTranslations("initialAmount")}
           isRequired
+          errorMessage={buildRequiredFieldErrorMessage(shiftTranslations("initialAmountRequired"))}
           isDisabled={isLoading}
           startContent={
             <span className="text-default-400 text-small">$</span>

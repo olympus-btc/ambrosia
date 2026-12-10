@@ -36,6 +36,7 @@ const usersEn = {
       userEmailLabel: "Email",
       userEmailPlaceholder: "contact@awesomebusiness.com",
       userRoleLabel: "Role",
+      userRoleRequired: "Select a role.",
       currentUserPinLabel: "Your PIN",
       currentUserPinPlaceholder: "Confirm your own PIN to continue",
       currentUserPinError: "Your PIN is required to confirm this action",

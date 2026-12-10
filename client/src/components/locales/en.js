@@ -122,6 +122,7 @@ const componentsEn = {
     requiredOpenShiftMessage: "To continue, please open a shift by entering the starting amount of cash.",
     initialAmount: "Starting amount in cash register",
     initialAmountLabel: "Opening cash",
+    initialAmountRequired: "Enter the opening cash for the shift.",
     openingShift: "Opening Shift",
     openShiftButton: "Open Shift",
     invalidAmount: "Please enter a valid amount to open the shift",

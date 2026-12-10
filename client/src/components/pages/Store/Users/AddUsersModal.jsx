@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 
 import { resolveRoleName } from "@/components/pages/Store/Users/Roles/utils/roleTemplates";
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModal, setAddUsersShowModal, addUser }) {
   const userTranslations = useTranslations();
@@ -128,6 +129,7 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
               listboxProps={selectListboxProps}
               label={userTranslations("users.modal.userRoleLabel")}
               isRequired
+              errorMessage={buildRequiredFieldErrorMessage(userTranslations("users.modal.userRoleRequired"))}
               defaultSelectedKeys={[data.userRole || roles?.[0]?.id || ""]}
               value={data.userRole || roles?.[0]?.id || ""}
               onChange={(event) => onChange({ ...data, userRole: event.target.value })}
