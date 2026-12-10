@@ -18,6 +18,7 @@ jest.mock("@/providers/configurations/configurationsProvider", () => ({
 
 let mockRenderedPeriodErrorMessage;
 let mockRenderedPeriodCalendarProps;
+const mockRenderedSelectErrorMessages = {};
 
 jest.mock("@heroui/react", () => ({
   Button: ({ children: buttonLabel, isDisabled, onPress, type: buttonType = "button", form: formIdentifier }) => (
@@ -55,22 +56,26 @@ jest.mock("@heroui/react", () => ({
     label: selectLabel,
     children: selectOptions,
     description: selectDescription,
+    errorMessage: selectErrorMessage,
     onSelectionChange: onSelectOptionChange,
     selectedKeys: selectedOptionKeys,
-  }) => (
-    <>
-      <select
-        aria-label={selectLabel}
-        value={selectedOptionKeys?.[0] ?? ""}
-        onChange={(selectChangeEvent) => onSelectOptionChange(new Set([selectChangeEvent.target.value]))}
-      >
-        {selectOptions.map((selectOption) => (
-          <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
-        ))}
-      </select>
-      {selectDescription && <p>{selectDescription}</p>}
-    </>
-  ),
+  }) => {
+    mockRenderedSelectErrorMessages[selectLabel] = selectErrorMessage;
+    return (
+      <>
+        <select
+          aria-label={selectLabel}
+          value={selectedOptionKeys?.[0] ?? ""}
+          onChange={(selectChangeEvent) => onSelectOptionChange(new Set([selectChangeEvent.target.value]))}
+        >
+          {selectOptions.map((selectOption) => (
+            <option key={selectOption.key} value={selectOption.key}>{selectOption.props.children}</option>
+          ))}
+        </select>
+        {selectDescription && <p>{selectDescription}</p>}
+      </>
+    );
+  },
   SelectItem: ({ children: selectOptionLabel }) => selectOptionLabel,
 }));
 
@@ -164,6 +169,18 @@ describe("GenerateInvoiceModal billing period", () => {
     });
 
     expect(missingPeriodMessage).toBe("generate.periodRequired");
+  });
+
+  it("shows a translated message instead of the browser one when the client is missing", () => {
+    renderGenerateInvoiceModal();
+
+    const missingClientMessage = mockRenderedSelectErrorMessages["generate.clientLabel"]({
+      isInvalid: true,
+      validationDetails: { valueMissing: true },
+      validationErrors: ["Please fill out this field."],
+    });
+
+    expect(missingClientMessage).toBe("generate.clientRequired");
   });
 
   it("keeps the picker validation message for other billing period errors", () => {
