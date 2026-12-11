@@ -5,6 +5,8 @@ import { Button, Card, CardBody, Pagination, Select, SelectItem } from "@heroui/
 import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useOrdersDetailData } from "../hooks/useOrdersDetailData";
 
@@ -15,6 +17,7 @@ const ROWS_PER_PAGE_OPTIONS = [5, 10, 20, 50];
 
 export function OrdersDetailCard({ orders, formatCurrency, disabled, currentRate }) {
   const reportsTranslations = useTranslations("reports");
+  const { getPaginationItemAriaLabel } = useHeroUILabels();
   const [search, setSearch] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
 
@@ -99,6 +102,7 @@ export function OrdersDetailCard({ orders, formatCurrency, disabled, currentRate
                 {reportsTranslations("sales.pageLabel")} {page} {reportsTranslations("sales.ofLabel")} {totalPages}
               </span>
               <Pagination
+                getItemAriaLabel={getPaginationItemAriaLabel}
                 total={totalPages}
                 page={page}
                 onChange={setPage}

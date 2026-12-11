@@ -4,6 +4,7 @@ import { Button, Select, SelectItem } from "@heroui/react";
 import { Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
 import { useSecretsLockSignal } from "@/hooks/useSecretsLockSignal";
 import { SecretsUnlockModal } from "@components/shared/SecretsUnlockModal";
@@ -19,6 +20,7 @@ export function CartPaymentSection({
 }) {
   const translateCart = useTranslations("cart");
   const secretsEncryptionCardTranslations = useTranslations();
+  const { selectListboxProps } = useHeroUILabels();
   const { paymentMethods } = usePaymentMethods();
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
@@ -41,6 +43,7 @@ export function CartPaymentSection({
         <p className="text-sm text-red-600">{paymentError}</p>
       )}
       <Select
+        listboxProps={selectListboxProps}
         label={translateCart("summary.paymentMethodLabel")}
         placeholder={translateCart("summary.paymentMethodSelectPlaceholder")}
         isRequired

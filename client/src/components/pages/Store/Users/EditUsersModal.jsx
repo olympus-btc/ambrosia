@@ -7,9 +7,11 @@ import { Eye, EyeOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { resolveRoleName } from "@/components/pages/Store/Users/Roles/utils/roleTemplates";
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 
 export function EditUsersModal({ data, setData, roles, onChange, editUsersShowModal, setEditUsersShowModal, updateUser }) {
   const userTranslations = useTranslations();
+  const { selectListboxProps } = useHeroUILabels();
   const [showPin, setShowPin] = useState(false);
   const [showCurrentUserPin, setShowCurrentUserPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,6 +138,7 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
               }
             />
             <Select
+              listboxProps={selectListboxProps}
               label={userTranslations("users.modal.userRoleLabel")}
               isRequired
               defaultSelectedKeys={[data.userRole]}
