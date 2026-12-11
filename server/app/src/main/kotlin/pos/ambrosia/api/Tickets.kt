@@ -4,7 +4,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
-import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
@@ -40,23 +39,6 @@ fun Route.tickets(ticketService: TicketService) {
             }
 
             call.respond(HttpStatusCode.OK, ticket)
-        }
-    }
-    authorizePermission("tickets_delete") {
-        delete("/{id}") {
-            val id = call.parameters["id"]
-            if (id == null) {
-                call.respond(HttpStatusCode.BadRequest, "Missing or malformed ID")
-                return@delete
-            }
-
-            val isDeleted = ticketService.deleteTicket(id)
-            if (!isDeleted) {
-                call.respond(HttpStatusCode.NotFound, "Ticket not found")
-                return@delete
-            }
-
-            call.respond(HttpStatusCode.NoContent)
         }
     }
 }
