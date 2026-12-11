@@ -17,6 +17,7 @@ const secretsEncryptionCardEs = {
     activateButton: "Activar cifrado",
     activateSuccess: "El cifrado de secretos ya está activo",
     activateError: "No se pudo activar el cifrado de secretos",
+    activateAlreadyActive: "El cifrado ya estaba activo — actualizando el estado",
     lockedDescription: "Los secretos están cifrados y actualmente bloqueados. Ingresa la contraseña de desbloqueo para volver a tener acceso a ellos.",
     unlockButton: "Desbloquear",
     unlockSuccess: "Secretos desbloqueados",
