@@ -144,17 +144,4 @@ class TicketService {
                 true
             }
         }
-
-    fun deleteTicket(id: String): Boolean =
-        transaction {
-            val entity = TicketEntity.findById(UUID.fromString(id))
-            if (entity == null) {
-                logger.error("Failed to delete ticket: $id")
-                false
-            } else {
-                entity.delete()
-                logger.info("Ticket deleted successfully: $id")
-                true
-            }
-        }
 }
