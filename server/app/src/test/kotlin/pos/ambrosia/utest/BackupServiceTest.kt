@@ -4,6 +4,7 @@ import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import io.ktor.server.engine.applicationEnvironment
 import kotlinx.serialization.json.Json
+import org.bouncycastle.util.encoders.Hex
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.After
 import org.junit.Before
@@ -47,6 +48,8 @@ import kotlin.test.assertTrue
 import kotlinx.io.files.Path as KotlinIoPath
 
 private const val TEST_SECRET = "test-secret-value"
+private const val TEST_BACKUP_ENCRYPTION_KEY_HEX =
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 
 class BackupServiceTest {
     private lateinit var databaseFile: File
@@ -73,20 +76,12 @@ class BackupServiceTest {
     private fun decryptBackup(
         encryptedBackup: ByteArray,
         password: CharArray,
-    ): ByteArray {
-        val magicHeader = "AMBROSIA-BACKUP-1".toByteArray(Charsets.UTF_8)
-        val salt = encryptedBackup.copyOfRange(magicHeader.size, magicHeader.size + 16)
-        val initializationVector = encryptedBackup.copyOfRange(magicHeader.size + 16, magicHeader.size + 16 + 12)
-        val ciphertext = encryptedBackup.copyOfRange(magicHeader.size + 16 + 12, encryptedBackup.size)
-
-        val secretKeyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val keyDerivationSpec = PBEKeySpec(password, salt, 10000, 256)
-        val secretKey = SecretKeySpec(secretKeyFactory.generateSecret(keyDerivationSpec).encoded, "AES")
-
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, initializationVector))
-        return cipher.doFinal(ciphertext)
-    }
+    ): ByteArray =
+        decryptBackupWithResolvedKey(encryptedBackup) { salt ->
+            val secretKeyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val keyDerivationSpec = PBEKeySpec(password, salt, 10000, 256)
+            SecretKeySpec(secretKeyFactory.generateSecret(keyDerivationSpec).encoded, "AES")
+        }
 
     private fun zipEntryNames(zipBytes: ByteArray): List<String> {
         val entryNames = mutableListOf<String>()
@@ -705,6 +700,151 @@ class BackupServiceTest {
 
         assertTrue(progressUpdates.all { it.third == totalExportBytes })
         assertEquals(totalExportBytes, progressUpdates.last().second)
+    }
+
+    @Test
+    fun `exportAutomaticBackup throws when no backup encryption key is configured`() {
+        val backupService =
+            BackupService(
+                uploadsRoot,
+                databaseFile.absolutePath,
+                configFile.absolutePath,
+                environmentSecret = null,
+                environmentBackupEncryptionKeyHex = null,
+            )
+        val backupOutputStream = ByteArrayOutputStream()
+
+        assertFailsWith<IllegalStateException> {
+            backupService.exportAutomaticBackup(
+                "My Test Store",
+                backupService.prepareExportSnapshot(),
+                backupOutputStream,
+            )
+        }
+    }
+
+    @Test
+    fun `exportAutomaticBackup produces a backup importAutomaticBackup can decrypt with the same key`() {
+        val backupService =
+            BackupService(
+                uploadsRoot,
+                databaseFile.absolutePath,
+                configFile.absolutePath,
+                importStagingRoot,
+                environmentSecret = null,
+                environmentBackupEncryptionKeyHex = TEST_BACKUP_ENCRYPTION_KEY_HEX,
+            )
+        val backupOutputStream = ByteArrayOutputStream()
+
+        backupService.exportAutomaticBackup(
+            "My Test Store",
+            backupService.prepareExportSnapshot(),
+            backupOutputStream,
+        )
+        val importedManifest =
+            backupService.importAutomaticBackup(
+                backupOutputStream.toByteArray().inputStream(),
+                TEST_BACKUP_ENCRYPTION_KEY_HEX,
+            )
+
+        assertEquals("My Test Store", importedManifest.businessName)
+        assertEquals(TEST_SECRET, importedManifest.secret)
+    }
+
+    @Test
+    fun `exportAutomaticBackup includes the seed entry exactly when the real phoenix seed file is available`() {
+        val backupService =
+            BackupService(
+                uploadsRoot,
+                databaseFile.absolutePath,
+                configFile.absolutePath,
+                importStagingRoot,
+                environmentSecret = null,
+                environmentBackupEncryptionKeyHex = TEST_BACKUP_ENCRYPTION_KEY_HEX,
+            )
+        val backupOutputStream = ByteArrayOutputStream()
+
+        backupService.exportAutomaticBackup(
+            "My Test Store",
+            backupService.prepareExportSnapshot(),
+            backupOutputStream,
+            isLocalPhoenixd = true,
+        )
+
+        val decryptedZip =
+            decryptBackupWithKey(backupOutputStream.toByteArray(), Hex.decode(TEST_BACKUP_ENCRYPTION_KEY_HEX))
+        val seedEntryPresent = zipEntryNames(decryptedZip).contains("phoenix/seed.dat")
+        val realPhoenixSeedAvailable = AppConfig.loadPhoenixSeed().isNotBlank()
+        assertEquals(realPhoenixSeedAvailable, seedEntryPresent)
+    }
+
+    @Test
+    fun `importAutomaticBackup throws when given the wrong backup encryption key`() {
+        val backupService =
+            BackupService(
+                uploadsRoot,
+                databaseFile.absolutePath,
+                configFile.absolutePath,
+                importStagingRoot,
+                environmentSecret = null,
+                environmentBackupEncryptionKeyHex = TEST_BACKUP_ENCRYPTION_KEY_HEX,
+            )
+        val backupOutputStream = ByteArrayOutputStream()
+        backupService.exportAutomaticBackup(
+            "My Test Store",
+            backupService.prepareExportSnapshot(),
+            backupOutputStream,
+        )
+        val wrongKeyHex = "ff" + TEST_BACKUP_ENCRYPTION_KEY_HEX.substring(2)
+
+        val thrownException =
+            assertFailsWith<IllegalArgumentException> {
+                backupService.importAutomaticBackup(backupOutputStream.toByteArray().inputStream(), wrongKeyHex)
+            }
+        assertTrue(thrownException.message!!.contains("backup encryption key"))
+    }
+
+    @Test
+    fun `importAutomaticBackup throws when given a backup that was exported with a role password`() {
+        val backupService =
+            BackupService(
+                uploadsRoot,
+                databaseFile.absolutePath,
+                configFile.absolutePath,
+                importStagingRoot,
+                environmentSecret = null,
+            )
+        val backupOutputStream = ByteArrayOutputStream()
+        backupService.exportBackup(
+            "My Test Store",
+            "correct-password".toCharArray(),
+            backupService.prepareExportSnapshot(),
+            backupOutputStream,
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            backupService.importAutomaticBackup(backupOutputStream.toByteArray().inputStream(), TEST_BACKUP_ENCRYPTION_KEY_HEX)
+        }
+    }
+
+    private fun decryptBackupWithKey(
+        encryptedBackup: ByteArray,
+        keyBytes: ByteArray,
+    ): ByteArray = decryptBackupWithResolvedKey(encryptedBackup) { SecretKeySpec(keyBytes, "AES") }
+
+    private fun decryptBackupWithResolvedKey(
+        encryptedBackup: ByteArray,
+        resolveSecretKey: (salt: ByteArray) -> SecretKeySpec,
+    ): ByteArray {
+        val magicHeader = "AMBROSIA-BACKUP-1".toByteArray(Charsets.UTF_8)
+        val salt = encryptedBackup.copyOfRange(magicHeader.size, magicHeader.size + 16)
+        val initializationVector = encryptedBackup.copyOfRange(magicHeader.size + 16, magicHeader.size + 16 + 12)
+        val ciphertext = encryptedBackup.copyOfRange(magicHeader.size + 16 + 12, encryptedBackup.size)
+        val secretKey = resolveSecretKey(salt)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, initializationVector))
+        return cipher.doFinal(ciphertext)
     }
 
     private fun buildEncryptedBackup(
@@ -1765,5 +1905,52 @@ class BackupServiceTest {
 
         assertFalse(pendingImportApplied)
         assertEquals(originalDestinationDatabaseSize, Files.size(destinationDatabaseFile))
+    }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes returns only the database size when isLocalPhoenixd is false`() {
+        val backupService =
+            BackupService(uploadsRoot, databaseFile.absolutePath, configFile.absolutePath, environmentSecret = null)
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = false)
+
+        assertEquals(Files.size(databaseFile.toPath()), estimatedRequiredTemporarySpaceBytes)
+    }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes adds the most recent phoenix history database size when isLocalPhoenixd is true`() {
+        val phoenixDataDirectory = Files.createTempDirectory("backupServiceTestPhoenixData")
+        val phoenixHistoryDatabase = phoenixDataDirectory.resolve("phoenix.mainnet.abc123.db")
+        createMinimalSqliteFile(phoenixHistoryDatabase, "unused-marker")
+        val backupService =
+            BackupService(
+                uploadsRoot = uploadsRoot,
+                databasePath = databaseFile.absolutePath,
+                configFilePath = configFile.absolutePath,
+                phoenixDataDirectory = phoenixDataDirectory,
+                environmentSecret = null,
+            )
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = true)
+
+        val expectedRequiredTemporarySpaceBytes = Files.size(databaseFile.toPath()) + Files.size(phoenixHistoryDatabase)
+        assertEquals(expectedRequiredTemporarySpaceBytes, estimatedRequiredTemporarySpaceBytes)
+    }
+
+    @Test
+    fun `estimateRequiredTemporarySpaceBytes ignores phoenix history when isLocalPhoenixd is true but none exists`() {
+        val phoenixDataDirectory = Files.createTempDirectory("backupServiceTestEmptyPhoenixData")
+        val backupService =
+            BackupService(
+                uploadsRoot = uploadsRoot,
+                databasePath = databaseFile.absolutePath,
+                configFilePath = configFile.absolutePath,
+                phoenixDataDirectory = phoenixDataDirectory,
+                environmentSecret = null,
+            )
+
+        val estimatedRequiredTemporarySpaceBytes = backupService.estimateRequiredTemporarySpaceBytes(isLocalPhoenixd = true)
+
+        assertEquals(Files.size(databaseFile.toPath()), estimatedRequiredTemporarySpaceBytes)
     }
 }

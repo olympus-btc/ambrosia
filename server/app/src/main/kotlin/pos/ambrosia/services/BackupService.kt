@@ -1,6 +1,7 @@
 package pos.ambrosia.services
 
 import kotlinx.serialization.json.Json
+import org.bouncycastle.util.encoders.Hex
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import pos.ambrosia.config.AppConfig
 import pos.ambrosia.config.EnvVars
@@ -26,6 +27,7 @@ import java.security.SecureRandom
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -51,6 +53,7 @@ class BackupService(
     private val phoenixDataDirectory: Path = Paths.get(phoenixDatadir.toString()),
     private val phoenixConfigFilePath: String = Paths.get(phoenixDatadir.toString(), "phoenix.conf").toString(),
     private val environmentSecret: String? = System.getenv(EnvVars.AMBROSIA_SECRET),
+    private val environmentBackupEncryptionKeyHex: String? = System.getenv(EnvVars.AMBROSIA_BACKUP_KEY),
 ) {
     companion object {
         // PBKDF2 turns the plain-text password into an actual AES key.
@@ -83,6 +86,12 @@ class BackupService(
         private val PENDING_IMPORT_ABANDONED_AFTER = Duration.ofHours(24)
         private const val FILE_LOCK_RETRY_MAX_ATTEMPTS = 7
         private const val FILE_LOCK_RETRY_DELAY_MILLISECONDS = 300L
+
+        fun buildBackupFileName(businessName: String): String {
+            val sanitizedBusinessName = businessName.replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifBlank { "ambrosia" }
+            val today = LocalDate.now().toString()
+            return "ambrosia-backup-$sanitizedBusinessName-$today.zip"
+        }
     }
 
     fun prepareExportSnapshot(): Path {
@@ -93,6 +102,17 @@ class BackupService(
 
     fun calculateExportTotalBytes(databaseSnapshot: Path): Long = Files.size(databaseSnapshot) + totalUploadsBytes()
 
+    fun estimateRequiredTemporarySpaceBytes(isLocalPhoenixd: Boolean): Long {
+        val databaseSizeEstimate = Files.size(Paths.get(databasePath))
+        val phoenixHistorySizeEstimate =
+            if (isLocalPhoenixd) {
+                findMostRecentPhoenixDatabase()?.let { Files.size(it) } ?: 0L
+            } else {
+                0L
+            }
+        return databaseSizeEstimate + phoenixHistorySizeEstimate
+    }
+
     fun exportBackup(
         businessName: String,
         rolePassword: CharArray,
@@ -102,39 +122,14 @@ class BackupService(
         onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit = { _, _, _ -> },
     ) {
         try {
-            val totalExportBytes = calculateExportTotalBytes(databaseSnapshot)
-            val salt = ByteArray(SALT_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
-            val initializationVector =
-                ByteArray(INITIALIZATION_VECTOR_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
-            val secretKey = deriveKey(rolePassword, salt)
-
-            // Salt and IV aren't secret, only unique — safe to store unencrypted right
-            // before the ciphertext, where importBackup() reads them back from.
-            backupOutputStream.write(MAGIC_HEADER)
-            backupOutputStream.write(salt)
-            backupOutputStream.write(initializationVector)
-
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(
-                Cipher.ENCRYPT_MODE,
-                secretKey,
-                GCMParameterSpec(AUTHENTICATION_TAG_LENGTH_BITS, initializationVector),
+            writeEncryptedBackup(
+                businessName,
+                { salt -> deriveKey(rolePassword, salt) },
+                databaseSnapshot,
+                backupOutputStream,
+                isLocalPhoenixd,
+                onProgress,
             )
-
-            var bytesWritten = 0L
-            val onBytesWritten: (Long) -> Unit = { chunkBytes ->
-                bytesWritten += chunkBytes
-                onProgress(BackupProgressPhase.WRITING, bytesWritten, totalExportBytes)
-            }
-
-            CipherOutputStream(backupOutputStream, cipher).use { encryptedOutput ->
-                ZipOutputStream(encryptedOutput).use { zip ->
-                    writeManifestEntry(zip, businessName, totalExportBytes, isLocalPhoenixd)
-                    writeFileEntry(zip, databaseSnapshot, "ambrosia.db", onBytesWritten)
-                    writeUploadsEntries(zip, onBytesWritten)
-                    if (isLocalPhoenixd) writePhoenixdEntries(zip)
-                }
-            }
         } finally {
             Files.deleteIfExists(databaseSnapshot)
             // Wipe the plain-text password from memory as soon as we're done with it.
@@ -142,10 +137,106 @@ class BackupService(
         }
     }
 
+    fun exportAutomaticBackup(
+        businessName: String,
+        databaseSnapshot: Path,
+        backupOutputStream: OutputStream,
+        isLocalPhoenixd: Boolean = false,
+        onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit = { _, _, _ -> },
+    ) {
+        val resolvedBackupEncryptionKeyHex =
+            readBackupEncryptionKeyHex() ?: throw IllegalStateException("Backup encryption key is not configured")
+        try {
+            writeEncryptedBackup(
+                businessName,
+                { decodeBackupEncryptionKey(resolvedBackupEncryptionKeyHex) },
+                databaseSnapshot,
+                backupOutputStream,
+                isLocalPhoenixd,
+                onProgress,
+            )
+        } finally {
+            Files.deleteIfExists(databaseSnapshot)
+        }
+    }
+
+    private fun writeEncryptedBackup(
+        businessName: String,
+        resolveSecretKey: (salt: ByteArray) -> SecretKeySpec,
+        databaseSnapshot: Path,
+        backupOutputStream: OutputStream,
+        isLocalPhoenixd: Boolean,
+        onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit,
+    ) {
+        val totalExportBytes = calculateExportTotalBytes(databaseSnapshot)
+        val salt = ByteArray(SALT_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
+        val initializationVector = ByteArray(INITIALIZATION_VECTOR_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
+        val secretKey = resolveSecretKey(salt)
+
+        // Salt and IV aren't secret, only unique — safe to store unencrypted right
+        // before the ciphertext, where importBackup() reads them back from.
+        backupOutputStream.write(MAGIC_HEADER)
+        backupOutputStream.write(salt)
+        backupOutputStream.write(initializationVector)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            secretKey,
+            GCMParameterSpec(AUTHENTICATION_TAG_LENGTH_BITS, initializationVector),
+        )
+
+        var bytesWritten = 0L
+        val onBytesWritten: (Long) -> Unit = { chunkBytes ->
+            bytesWritten += chunkBytes
+            onProgress(BackupProgressPhase.WRITING, bytesWritten, totalExportBytes)
+        }
+
+        CipherOutputStream(backupOutputStream, cipher).use { encryptedOutput ->
+            ZipOutputStream(encryptedOutput).use { zip ->
+                writeManifestEntry(zip, businessName, totalExportBytes, isLocalPhoenixd)
+                writeFileEntry(zip, databaseSnapshot, "ambrosia.db", onBytesWritten)
+                writeUploadsEntries(zip, onBytesWritten)
+                if (isLocalPhoenixd) writePhoenixdEntries(zip)
+            }
+        }
+    }
+
     fun importBackup(
         encryptedBackupInputStream: InputStream,
         rolePassword: CharArray,
         onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit = { _, _, _ -> },
+    ): BackupManifest {
+        try {
+            return stageEncryptedBackup(
+                encryptedBackupInputStream,
+                { salt -> deriveKey(rolePassword, salt) },
+                "Incorrect password or corrupted backup file",
+                onProgress,
+            )
+        } finally {
+            // Wipe the plain-text password from memory as soon as we're done with it.
+            rolePassword.fill(Char(0))
+        }
+    }
+
+    fun importAutomaticBackup(
+        encryptedBackupInputStream: InputStream,
+        restoreEncryptionKeyHex: String,
+        onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit = { _, _, _ -> },
+    ): BackupManifest =
+        stageEncryptedBackup(
+            encryptedBackupInputStream,
+            { decodeBackupEncryptionKey(restoreEncryptionKeyHex) },
+            "Incorrect backup encryption key or corrupted backup file",
+            onProgress,
+        )
+
+    private fun stageEncryptedBackup(
+        encryptedBackupInputStream: InputStream,
+        resolveSecretKey: (salt: ByteArray) -> SecretKeySpec,
+        decryptionFailureMessage: String,
+        onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit,
     ): BackupManifest {
         if (isPendingImportFresh()) {
             throw PendingImportAlreadyStagedException()
@@ -157,7 +248,7 @@ class BackupService(
         }
         val salt = readExactBytes(encryptedBackupInputStream, SALT_LENGTH_BYTES)
         val initializationVector = readExactBytes(encryptedBackupInputStream, INITIALIZATION_VECTOR_LENGTH_BYTES)
-        val secretKey = deriveKey(rolePassword, salt)
+        val secretKey = resolveSecretKey(salt)
 
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
@@ -166,34 +257,29 @@ class BackupService(
             GCMParameterSpec(AUTHENTICATION_TAG_LENGTH_BITS, initializationVector),
         )
 
-        val stagingTempRoot = Files.createTempDirectory(importStagingRoot.parent, "import-staging-tmp-")
+        val stagingTemporaryRoot = Files.createTempDirectory(importStagingRoot.parent, "import-staging-temporary-")
         try {
             val importedManifest =
                 try {
                     CipherInputStream(encryptedBackupInputStream, cipher).use { decryptedInput ->
-                        extractStagedBackup(ZipInputStream(decryptedInput), stagingTempRoot, onProgress)
+                        extractStagedBackup(ZipInputStream(decryptedInput), stagingTemporaryRoot, onProgress)
                     }
                 } catch (decryptionFailure: IOException) {
-                    // GCM's tamper check fails the same way for a wrong password and for a
+                    // GCM's tamper check fails the same way for a wrong key and for a
                     // corrupted file — the JDK surfaces both as this generic IOException.
-                    throw IllegalArgumentException(
-                        "Incorrect password or corrupted backup file",
-                        decryptionFailure,
-                    )
+                    throw IllegalArgumentException(decryptionFailureMessage, decryptionFailure)
                 }
 
             validateSchemaCompatibility(importedManifest)
-            writeStagedSecret(stagingTempRoot, importedManifest.secret)
-            writeStagedAt(stagingTempRoot)
-            writeStagedOperationId(stagingTempRoot)
+            writeStagedSecret(stagingTemporaryRoot, importedManifest.secret)
+            writeStagedAt(stagingTemporaryRoot)
+            writeStagedOperationId(stagingTemporaryRoot)
 
             deleteRecursivelyIfExists(importStagingRoot)
-            Files.move(stagingTempRoot, importStagingRoot, StandardCopyOption.ATOMIC_MOVE)
+            Files.move(stagingTemporaryRoot, importStagingRoot, StandardCopyOption.ATOMIC_MOVE)
             return importedManifest
         } finally {
-            deleteRecursivelyIfExists(stagingTempRoot)
-            // Wipe the plain-text password from memory as soon as we're done with it.
-            rolePassword.fill(Char(0))
+            deleteRecursivelyIfExists(stagingTemporaryRoot)
         }
     }
 
@@ -331,12 +417,12 @@ class BackupService(
         return Duration.between(stagedAt, Instant.now()) <= PENDING_IMPORT_ABANDONED_AFTER
     }
 
-    private fun writeStagedAt(stagingTempRoot: Path) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_AT_FILE_NAME), Instant.now().toString())
+    private fun writeStagedAt(stagingTemporaryRoot: Path) {
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_AT_FILE_NAME), Instant.now().toString())
     }
 
-    private fun writeStagedOperationId(stagingTempRoot: Path) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_OPERATION_ID_FILE_NAME), UUID.randomUUID().toString())
+    private fun writeStagedOperationId(stagingTemporaryRoot: Path) {
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_OPERATION_ID_FILE_NAME), UUID.randomUUID().toString())
     }
 
     private fun isPendingImportConfirmed(): Boolean {
@@ -374,7 +460,7 @@ class BackupService(
 
     private fun extractStagedBackup(
         zip: ZipInputStream,
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         onProgress: (phase: String, bytesProcessed: Long, totalBytes: Long?) -> Unit,
     ): BackupManifest {
         var importedManifest: BackupManifest? = null
@@ -386,7 +472,7 @@ class BackupService(
                     val manifestJson = String(zip.readBytes(), Charsets.UTF_8)
                     importedManifest = Json.decodeFromString(BackupManifest.serializer(), manifestJson)
                 } else if (!zipEntry.isDirectory) {
-                    val destination = resolveStagingEntryPath(stagingTempRoot, zipEntry.name)
+                    val destination = resolveStagingEntryPath(stagingTemporaryRoot, zipEntry.name)
                     Files.createDirectories(destination.parent)
                     Files.newOutputStream(destination).use { stagedEntryOutputStream ->
                         copyWithProgress(zip, stagedEntryOutputStream) { chunkBytes ->
@@ -406,11 +492,11 @@ class BackupService(
     }
 
     private fun resolveStagingEntryPath(
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         entryName: String,
     ): Path {
-        val resolvedPath = stagingTempRoot.resolve(entryName).normalize()
-        if (!resolvedPath.startsWith(stagingTempRoot)) {
+        val resolvedPath = stagingTemporaryRoot.resolve(entryName).normalize()
+        if (!resolvedPath.startsWith(stagingTemporaryRoot)) {
             throw SecurityException("Backup contains an unsafe file path: $entryName")
         }
         return resolvedPath
@@ -432,10 +518,10 @@ class BackupService(
     }
 
     private fun writeStagedSecret(
-        stagingTempRoot: Path,
+        stagingTemporaryRoot: Path,
         secret: String,
     ) {
-        Files.writeString(stagingTempRoot.resolve(STAGED_SECRET_FILE_NAME), secret)
+        Files.writeString(stagingTemporaryRoot.resolve(STAGED_SECRET_FILE_NAME), secret)
     }
 
     private fun snapshotDatabase(
@@ -458,6 +544,8 @@ class BackupService(
         val keyBytes = secretKeyFactory.generateSecret(keyDerivationSpec).encoded
         return SecretKeySpec(keyBytes, "AES")
     }
+
+    private fun decodeBackupEncryptionKey(encryptionKeyHex: String): SecretKeySpec = SecretKeySpec(Hex.decode(encryptionKeyHex), "AES")
 
     private fun writeManifestEntry(
         zip: ZipOutputStream,
@@ -599,4 +687,7 @@ class BackupService(
         environmentSecret
             ?: readConfValues(KotlinIoPath(configFilePath))["secret"]
             ?: throw IllegalStateException("secret not found in ${EnvVars.AMBROSIA_SECRET} env var or ambrosia.conf")
+
+    private fun readBackupEncryptionKeyHex(): String? =
+        environmentBackupEncryptionKeyHex ?: readConfValues(KotlinIoPath(configFilePath))["backup-encryption-key"]
 }

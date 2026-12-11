@@ -1,3 +1,4 @@
+import backupAutomationEs from "../BackupAutomation/locales/es";
 import dailySessionResetEs from "../DailySessionReset/locales/es";
 import exportDataEs from "../ExportData/locales/es";
 import importDataEs from "../ImportData/locales/es";
@@ -94,6 +95,7 @@ const sharedSettingsEs = {
     ...seedEs,
     ...exportDataEs,
     ...importDataEs,
+    ...backupAutomationEs,
     ...tutorialsEs,
   },
   ...lightningEs,

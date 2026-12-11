@@ -8,6 +8,7 @@ import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -18,7 +19,9 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.ByteReadChannel
@@ -28,17 +31,20 @@ import pos.ambrosia.logger
 import pos.ambrosia.models.BackupProgressPhase
 import pos.ambrosia.models.BackupUploadResponse
 import pos.ambrosia.models.RolePassword
+import pos.ambrosia.models.UpdateBackupAutomationRequest
 import pos.ambrosia.scheduleProcessRestart
 import pos.ambrosia.services.AuthService
+import pos.ambrosia.services.BackupAutomationScheduler
+import pos.ambrosia.services.BackupAutomationService
 import pos.ambrosia.services.BackupService
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.TokenService
 import pos.ambrosia.utils.InvalidCredentialsException
+import pos.ambrosia.utils.authorizePermission
 import pos.ambrosia.utils.canRestartSelf
 import pos.ambrosia.utils.isLocalPhoenixd
 import java.nio.file.Files
 import java.nio.file.Path
-import java.time.LocalDate
 import java.util.UUID
 
 private const val BACKUP_OPERATION_ID_HEADER = "X-Backup-Operation-Id"
@@ -49,10 +55,14 @@ fun Application.configureBackup() {
     val backupService = BackupService()
     val configService = ConfigService()
     val tokenService = TokenService(environment)
+    val backupAutomationService = BackupAutomationService()
+
+    val backupAutomationScheduler = BackupAutomationScheduler.createIfSupported(this, backupService)
+    monitor.subscribe(ApplicationStopping) { backupAutomationScheduler?.stop() }
 
     routing {
         route("/backup") {
-            backup(authService, backupService, configService, tokenService)
+            backup(authService, backupService, configService, tokenService, backupAutomationService)
         }
     }
 }
@@ -62,17 +72,18 @@ fun Route.backup(
     backupService: BackupService,
     configService: ConfigService,
     tokenService: TokenService,
+    backupAutomationService: BackupAutomationService,
 ) {
     authenticate("auth-jwt-wallet") {
         post("/progress-token") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
             val operationId = UUID.randomUUID().toString()
             val progressToken = tokenService.generateBackupProgressToken(userId, operationId)
             call.respond(HttpStatusCode.OK, mapOf("operationId" to operationId, "token" to progressToken))
         }
 
         post("/confirm-pending-import") {
-            call.backupActorUserId() ?: throw InvalidCredentialsException()
+            call.backupActorUserId()
             backupService.stagedOperationId()?.let { operationId ->
                 backupService.writeConfirmationToken(tokenService.generateBackupConfirmationToken(operationId))
                 if (call.canRestartSelf()) scheduleProcessRestart()
@@ -81,13 +92,9 @@ fun Route.backup(
         }
 
         post("/export") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
             val rolePassword = call.receive<RolePassword>()
-            val isAuthenticated = authService.authenticateByRole(userId, rolePassword.password.toCharArray())
-            if (isAuthenticated != true) {
-                call.respond(HttpStatusCode.Unauthorized)
-                return@post
-            }
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
 
             val operationId = call.request.headers[BACKUP_OPERATION_ID_HEADER]
             val onExportProgress = backupProgressReporter(operationId)
@@ -95,7 +102,7 @@ fun Route.backup(
             try {
                 onExportProgress(BackupProgressPhase.PREPARING, 0L, null)
                 val businessName = configService.getConfig()?.businessName ?: "ambrosia"
-                val fileName = buildBackupFileName(businessName)
+                val fileName = BackupService.buildBackupFileName(businessName)
                 val databaseSnapshot = backupService.prepareExportSnapshot()
                 val totalExportBytes = backupService.calculateExportTotalBytes(databaseSnapshot)
 
@@ -120,8 +127,30 @@ fun Route.backup(
             }
         }
 
+        post("/automation/latest") {
+            val userId = call.backupActorUserId()
+            val rolePassword = call.receive<RolePassword>()
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.password.toCharArray())) return@post
+
+            val mostRecentAutomaticBackupFile = backupAutomationService.findMostRecentBackupFile()
+            if (mostRecentAutomaticBackupFile == null) {
+                call.respond(HttpStatusCode.NotFound, mapOf("message" to "No automatic backup is available yet"))
+                return@post
+            }
+
+            call.response.header(
+                HttpHeaders.ContentDisposition,
+                ContentDisposition.Attachment
+                    .withParameter(ContentDisposition.Parameters.FileName, mostRecentAutomaticBackupFile.fileName.toString())
+                    .toString(),
+            )
+            call.respondOutputStream(ContentType.Application.OctetStream, HttpStatusCode.OK) {
+                Files.copy(mostRecentAutomaticBackupFile, this)
+            }
+        }
+
         post("/import") {
-            val userId = call.backupActorUserId() ?: throw InvalidCredentialsException()
+            val userId = call.backupActorUserId()
 
             val formFields = mutableMapOf<String, String>()
             var temporaryBackupFile: Path? = null
@@ -138,7 +167,7 @@ fun Route.backup(
                                 val onImportProgress = backupProgressReporter(formFields["operationId"])
                                 val totalUploadBytes = call.request.contentLength()
                                 temporaryBackupFile =
-                                    receiveChannelToTempFile(part.provider) { bytesReceived ->
+                                    receiveChannelToTemporaryFile(part.provider) { bytesReceived ->
                                         bytesUploaded += bytesReceived
                                         onImportProgress(BackupProgressPhase.UPLOADING, bytesUploaded, totalUploadBytes)
                                     }
@@ -158,11 +187,7 @@ fun Route.backup(
                     return@post
                 }
 
-                val isAuthenticated = authService.authenticateByRole(userId, rolePassword.toCharArray())
-                if (isAuthenticated != true) {
-                    call.respond(HttpStatusCode.Unauthorized)
-                    return@post
-                }
+                if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, rolePassword.toCharArray())) return@post
 
                 val importedManifest =
                     Files.newInputStream(backupFile).use { backupInputStream ->
@@ -194,18 +219,45 @@ fun Route.backup(
                 formFields["operationId"]?.let { BackupProgressNotifier.unregister(it) }
             }
         }
+
+        put("/automation") {
+            val userId = call.backupActorUserId()
+            val updateRequest = call.receive<UpdateBackupAutomationRequest>()
+            if (!call.verifyRolePasswordOrRespondUnauthorized(authService, userId, updateRequest.rolePassword.toCharArray())) return@put
+
+            if (updateRequest.cadenceDays <= 0) {
+                call.respond(HttpStatusCode.BadRequest, mapOf("message" to "cadenceDays must be positive"))
+                return@put
+            }
+            val status = backupAutomationService.updateSettings(updateRequest.enabled, updateRequest.cadenceDays)
+            call.respond(HttpStatusCode.OK, status)
+        }
+    }
+
+    authorizePermission("settings_update") {
+        get("/automation") {
+            call.respond(HttpStatusCode.OK, backupAutomationService.getStatus())
+        }
     }
 }
 
-private fun buildBackupFileName(businessName: String): String {
-    val sanitizedBusinessName = businessName.replace(Regex("[^A-Za-z0-9-]+"), "-").trim('-').ifBlank { "ambrosia" }
-    val today = LocalDate.now().toString()
-    return "ambrosia-backup-$sanitizedBusinessName-$today.zip"
+private fun ApplicationCall.backupActorUserId(): String =
+    principal<JWTPrincipal>()?.getClaim("userId", String::class) ?: throw InvalidCredentialsException()
+
+private suspend fun ApplicationCall.verifyRolePasswordOrRespondUnauthorized(
+    authService: AuthService,
+    userId: String,
+    rolePassword: CharArray,
+): Boolean {
+    val isAuthenticated = authService.authenticateByRole(userId, rolePassword)
+    if (isAuthenticated != true) {
+        respond(HttpStatusCode.Unauthorized)
+        return false
+    }
+    return true
 }
 
-private fun ApplicationCall.backupActorUserId(): String? = principal<JWTPrincipal>()?.getClaim("userId", String::class)
-
-fun receiveChannelToTempFile(
+fun receiveChannelToTemporaryFile(
     channelProvider: () -> ByteReadChannel,
     onBytesReceived: (Long) -> Unit,
 ): Path {

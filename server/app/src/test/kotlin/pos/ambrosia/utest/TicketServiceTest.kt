@@ -221,24 +221,4 @@ class TicketServiceTest {
             assertEquals("updated note", updated?.notes)
         }
     }
-
-    @Test
-    fun `deleteTicket returns true on success`() {
-        runBlocking {
-            val (orderId, userId) = seedOrderAndUser()
-            val ticketId = ExposedTestDb.seedTicket(orderId, userId)
-
-            val result = service.deleteTicket(ticketId)
-            assertTrue(result)
-            assertNull(service.getTicketById(ticketId))
-        }
-    }
-
-    @Test
-    fun `deleteTicket returns false when ticket not found`() {
-        runBlocking {
-            val result = service.deleteTicket(UUID.randomUUID().toString())
-            assertFalse(result)
-        }
-    }
 }

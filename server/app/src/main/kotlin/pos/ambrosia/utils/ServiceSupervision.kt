@@ -1,5 +1,6 @@
 package pos.ambrosia.utils
 
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import pos.ambrosia.services.ActiveLightningBackend
 
@@ -9,19 +10,27 @@ fun ApplicationCall.isSystemdManaged(): Boolean = System.getenv("AMBROSIA_SERVIC
 
 fun ApplicationCall.canRestartSelf(): Boolean = isDockerMode() || isSystemdManaged()
 
-fun ApplicationCall.isPhoenixdRemote(): Boolean =
-    application.environment.config
+fun isElectronDeployment(): Boolean = System.getenv(DEPLOYMENT_ENVIRONMENT_VARIABLE) == "electron"
+
+fun Application.isPhoenixdRemoteDeployment(): Boolean =
+    environment.config
         .propertyOrNull("phoenixd-remote")
         ?.getString()
         ?.toBoolean() ?: false
 
-fun ApplicationCall.isNwcMode(): Boolean =
-    application.environment.config
+fun Application.isNwcModeDeployment(): Boolean =
+    environment.config
         .propertyOrNull("nwc-uri")
         ?.getString()
         ?.isNotBlank() ?: false
 
-fun ApplicationCall.isLocalPhoenixd(): Boolean = !isPhoenixdRemote() && !isNwcMode()
+fun Application.isLocalPhoenixdDeployment(): Boolean = !isPhoenixdRemoteDeployment() && !isNwcModeDeployment()
+
+fun ApplicationCall.isPhoenixdRemote(): Boolean = application.isPhoenixdRemoteDeployment()
+
+fun ApplicationCall.isNwcMode(): Boolean = application.isNwcModeDeployment()
+
+fun ApplicationCall.isLocalPhoenixd(): Boolean = application.isLocalPhoenixdDeployment()
 
 fun ApplicationCall.isLocalPhoenixdLogAvailable(): Boolean = isLocalPhoenixd() && !ActiveLightningBackend.isNwcActive()
 

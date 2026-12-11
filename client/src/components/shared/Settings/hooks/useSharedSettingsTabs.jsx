@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { BackupAutomationCard } from "@components/shared/Settings/BackupAutomation";
 import { Display } from "@components/shared/Settings/Display";
 import { ExportData } from "@components/shared/Settings/ExportData";
 import { ImportData } from "@components/shared/Settings/ImportData";
@@ -58,6 +59,7 @@ export function useSharedSettingsTabs({ homeRoute, tours }) {
         <>
           <ExportData />
           <ImportData />
+          <BackupAutomationCard />
         </>
       ),
     },
