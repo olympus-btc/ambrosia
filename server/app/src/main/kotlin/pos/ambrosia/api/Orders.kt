@@ -8,7 +8,6 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
-import pos.ambrosia.models.CompleteOrder
 import pos.ambrosia.services.OrderService
 import pos.ambrosia.utils.DatabaseException
 import pos.ambrosia.utils.ResourceNotFoundException
@@ -42,24 +41,6 @@ fun Route.orders(orderService: OrderService) {
                 throw ResourceNotFoundException("Order $id not found")
             }
             call.respond(HttpStatusCode.OK, order)
-        }
-
-        // Get complete order with dishes
-        get("/{id}/complete") {
-            val id = call.parameters["id"]
-            if (id.isNullOrEmpty()) {
-                call.respond(HttpStatusCode.BadRequest, "Missing or malformed ID")
-                return@get
-            }
-
-            val order = orderService.getOrderById(id)
-            if (order == null) {
-                throw ResourceNotFoundException("Order $id not found")
-            }
-
-            val dishes = orderService.getOrderDishes(id)
-            val completeOrder = CompleteOrder(order, dishes)
-            call.respond(HttpStatusCode.OK, completeOrder)
         }
 
         get("/{id}/dishes") {

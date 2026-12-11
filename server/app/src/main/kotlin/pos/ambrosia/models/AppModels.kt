@@ -352,16 +352,6 @@ data class AddOrderDishRequest(
     }
 }
 
-data class CompleteOrder(
-    val order: Order,
-    val dishes: List<OrderDish>,
-)
-
-data class OrderWithDishesRequest(
-    val order: Order,
-    val dishes: List<OrderDish>,
-)
-
 @Serializable
 data class Payment(
     val id: String? = null,
