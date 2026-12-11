@@ -45,8 +45,8 @@ class BackupAutomationScheduler(
     }
 
     internal fun runBackupIfDue() {
-        val now = System.currentTimeMillis()
-        if (!backupAutomationService.isBackupDue(now)) return
+        val attemptedAt = System.currentTimeMillis()
+        if (!backupAutomationService.isBackupDue(attemptedAt)) return
 
         val automaticBackupsDirectory = Paths.get(datadir.toString(), BackupAutomationService.AUTOMATIC_BACKUPS_DIRECTORY_NAME)
         val businessName = configService.getConfig()?.businessName ?: "ambrosia"
@@ -64,12 +64,12 @@ class BackupAutomationScheduler(
                 )
             }
         }.onSuccess {
-            backupAutomationService.recordSuccess(now)
+            backupAutomationService.recordSuccess(attemptedAt)
             logger.info("Automatic backup completed: $backupFile")
         }.onFailure { backupFailure ->
             Files.deleteIfExists(backupFile)
             val failureReason = backupFailure.message ?: "Unknown error"
-            backupAutomationService.recordFailure(now, failureReason)
+            backupAutomationService.recordFailure(attemptedAt, failureReason)
             backupAdminNotificationService.notifyAutomaticBackupFailed(failureReason)
             logger.warn("Automatic backup failed: ${backupFailure.message}")
         }

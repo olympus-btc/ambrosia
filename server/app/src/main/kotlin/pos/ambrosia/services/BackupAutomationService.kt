@@ -44,13 +44,13 @@ class BackupAutomationService(
             toStatus(entity)
         }
 
-    fun isBackupDue(now: Long): Boolean =
+    fun isBackupDue(attemptedAt: Long): Boolean =
         transaction {
             val entity = BackupAutomationEntity.findById(1) ?: return@transaction false
             if (!entity.enabled) return@transaction false
 
             val lastSuccessfulBackupAt = entity.lastSuccessfulBackupAt ?: return@transaction true
-            now - lastSuccessfulBackupAt >= TimeUnit.DAYS.toMillis(entity.cadenceDays.toLong())
+            attemptedAt - lastSuccessfulBackupAt >= TimeUnit.DAYS.toMillis(entity.cadenceDays.toLong())
         }
 
     fun recordSuccess(completedAt: Long) {
