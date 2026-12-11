@@ -18,7 +18,7 @@ function extractFilename(contentDisposition, fallbackFilename) {
   return match?.[1] ?? fallbackFilename;
 }
 
-export async function exportBackup(password, onProgress) {
+export async function exportBackup(rolePassword, onProgress) {
   const progressChannel = await openBackupProgressChannel(onProgress);
 
   let backupExportResponse;
@@ -29,7 +29,7 @@ export async function exportBackup(password, onProgress) {
         "Content-Type": "application/json",
         ...(progressChannel ? { [BACKUP_OPERATION_ID_HEADER]: progressChannel.operationId } : {}),
       },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ password: rolePassword }),
       skipForbiddenRedirect: true,
     });
   } finally {
@@ -103,4 +103,25 @@ export async function importBackup(rolePassword, backupPassword, backupFile, onP
 
 export async function confirmPendingImport() {
   await httpClient("/backup/confirm-pending-import", { method: "POST" });
+}
+
+export async function downloadMostRecentAutomaticBackup(rolePassword) {
+  const automaticBackupDownloadResponse = await httpClient("/backup/automation/latest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: rolePassword }),
+    skipForbiddenRedirect: true,
+  });
+
+  if (!automaticBackupDownloadResponse.ok) {
+    const automaticBackupDownloadErrorBody = await parseJsonResponse(automaticBackupDownloadResponse, null);
+    throw createBackupServiceError(
+      automaticBackupDownloadErrorBody?.message ?? "Could not download the automatic backup",
+      { status: automaticBackupDownloadResponse.status },
+    );
+  }
+
+  const automaticBackupBlob = await automaticBackupDownloadResponse.blob();
+  const filename = extractFilename(automaticBackupDownloadResponse.headers.get("content-disposition"), "ambrosia-backup.zip");
+  downloadBlob(automaticBackupBlob, filename);
 }

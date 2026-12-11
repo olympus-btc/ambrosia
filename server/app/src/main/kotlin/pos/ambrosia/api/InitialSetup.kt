@@ -270,7 +270,7 @@ fun Route.initialSetupRoutes(backupService: BackupService) {
                             val onRestoreProgress = backupProgressReporter(operationId)
                             val totalUploadBytes = call.request.contentLength()
                             temporaryBackupFile =
-                                receiveChannelToTempFile(part.provider) { bytesReceived ->
+                                receiveChannelToTemporaryFile(part.provider) { bytesReceived ->
                                     bytesUploaded += bytesReceived
                                     onRestoreProgress(BackupProgressPhase.UPLOADING, bytesUploaded, totalUploadBytes)
                                 }

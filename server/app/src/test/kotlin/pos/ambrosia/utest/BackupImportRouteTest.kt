@@ -25,6 +25,7 @@ import pos.ambrosia.configureAuthentication
 import pos.ambrosia.models.BackupUploadResponse
 import pos.ambrosia.models.Role
 import pos.ambrosia.services.AuthService
+import pos.ambrosia.services.BackupAutomationService
 import pos.ambrosia.services.BackupService
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.RolesService
@@ -85,7 +86,12 @@ class BackupImportRouteTest {
                 val authService = AuthService(environment)
                 val configService = ConfigService()
                 val tokenService = TokenService(environment)
-                routing { route("/backup") { backup(authService, destinationBackupService, configService, tokenService) } }
+                val backupAutomationService = BackupAutomationService()
+                routing {
+                    route("/backup") {
+                        backup(authService, destinationBackupService, configService, tokenService, backupAutomationService)
+                    }
+                }
             }
 
             val importResponse =

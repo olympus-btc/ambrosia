@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import pos.ambrosia.db.tables.AdminNotificationPreferencesTable
 import pos.ambrosia.db.tables.AdminNotificationReceiptsTable
 import pos.ambrosia.db.tables.AdminNotificationsTable
+import pos.ambrosia.db.tables.BackupAutomationTable
 import pos.ambrosia.db.tables.BaseCurrencyTable
 import pos.ambrosia.db.tables.CategoriesTable
 import pos.ambrosia.db.tables.CategoryEntity
@@ -108,6 +109,7 @@ object ExposedTestDb {
                 CurrencyTable,
                 BaseCurrencyTable,
                 ConfigTable,
+                BackupAutomationTable,
                 WalletInvoiceRatesTable,
                 SpacesTable,
                 DiningTablesTable,
@@ -203,6 +205,7 @@ object ExposedTestDb {
                 DiningTablesTable,
                 SpacesTable,
                 WalletInvoiceRatesTable,
+                BackupAutomationTable,
                 ConfigTable,
                 BaseCurrencyTable,
                 CurrencyTable,
