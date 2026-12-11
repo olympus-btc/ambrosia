@@ -6,6 +6,8 @@ import {
 } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 import { useCategorySelector } from "./hooks/useCategorySelector";
 import { SelectedCategoryChips } from "./SelectedCategoryChips";
 
@@ -18,6 +20,7 @@ export function CategorySelector({
   isRequired = false,
 }) {
   const productsTranslations = useTranslations("products");
+  const { autocompleteListboxProps, autocompleteClearButtonProps } = useHeroUILabels();
   const {
     comboboxInputRef,
     searchValue,
@@ -58,6 +61,8 @@ export function CategorySelector({
         allowsCustomValue
         allowsEmptyCollection
         isClearable
+        clearButtonProps={autocompleteClearButtonProps}
+        listboxProps={autocompleteListboxProps}
         menuTrigger="focus"
         onInputChange={setSearchValue}
         onSelectionChange={handleAutocompleteSelection}

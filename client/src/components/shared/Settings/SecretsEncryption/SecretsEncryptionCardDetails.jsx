@@ -66,6 +66,20 @@ export function SecretsEncryptionCardDetails({ onHide, secretsEncryptionCardTran
       setSecretsStatus({ encryptionActive: true, locked: false });
       window.dispatchEvent(new Event(SECRETS_UNLOCKED_EVENT));
     } catch (activateSecretsEncryptionError) {
+      if (activateSecretsEncryptionError.status === 409) {
+        addToast({
+          color: "warning",
+          description: secretsEncryptionCardTranslations("secretsEncryptionCard.activateAlreadyActive"),
+        });
+        try {
+          const refreshedStatus = await getSecretsStatus();
+          setSecretsStatus(refreshedStatus);
+          if (!refreshedStatus.locked) {
+            window.dispatchEvent(new Event(SECRETS_UNLOCKED_EVENT));
+          }
+        } catch {}
+        return;
+      }
       addToast({
         color: "danger",
         description:

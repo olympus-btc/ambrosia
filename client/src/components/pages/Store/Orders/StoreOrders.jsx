@@ -16,6 +16,7 @@ import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
 import { useCurrency } from "@/components/hooks/useCurrency";
 import { usePaymentMethods } from "@/components/pages/Store/Cart/hooks/usePaymentMethod";
 import { PermissionBlockedMessage } from "@/components/shared/PermissionBlockedMessage";
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 
 import { useOrdersFilters } from "./hooks/useOrdersFilters";
 import { OrderDetailsModal } from "./OrderDetailsModal";
@@ -25,6 +26,7 @@ import { EmptyOrdersState } from "./OrdersList/EmptyOrdersState";
 
 export default function StoreOrders() {
   const ordersTranslations = useTranslations("orders");
+  const { getPaginationItemAriaLabel } = useHeroUILabels();
   const router = useRouter();
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -107,6 +109,7 @@ export default function StoreOrders() {
               {totalPages > 1 && (
                 <div className="flex justify-center mt-6">
                   <Pagination
+                    getItemAriaLabel={getPaginationItemAriaLabel}
                     total={totalPages}
                     page={page}
                     onChange={setPage}

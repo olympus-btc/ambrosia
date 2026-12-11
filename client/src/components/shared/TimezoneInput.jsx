@@ -2,6 +2,8 @@
 
 import { Autocomplete, AutocompleteItem } from "@heroui/react";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 export function timezoneSearchFilter(textValue, inputValue) {
   return textValue.toLowerCase().includes(inputValue.toLowerCase());
 }
@@ -17,6 +19,8 @@ export function TimezoneInput({
   isInvalid,
   errorMessage,
 }) {
+  const { autocompleteListboxProps, autocompleteClearButtonProps } = useHeroUILabels();
+
   return (
     <Autocomplete
       className={className}
@@ -28,6 +32,8 @@ export function TimezoneInput({
       isInvalid={isInvalid}
       errorMessage={errorMessage}
       isClearable
+      clearButtonProps={autocompleteClearButtonProps}
+      listboxProps={autocompleteListboxProps}
       allowsCustomValue={false}
       menuTrigger="focus"
       inputProps={{

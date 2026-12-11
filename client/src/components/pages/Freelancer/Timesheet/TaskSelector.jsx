@@ -3,6 +3,8 @@
 import { Autocomplete, AutocompleteItem, Input } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 import { useTaskSelector } from "./hooks/useTaskSelector";
 
 function buildTaskDescription({ timesheetTranslations, isDisabled, willCreateTask, typedTaskName }) {
@@ -13,6 +15,7 @@ function buildTaskDescription({ timesheetTranslations, isDisabled, willCreateTas
 
 export function TaskSelector({ tasks, taskName, selectedTaskId, onTaskChange, canCreateTask, isDisabled = false, isReadOnly = false, isRequired = true }) {
   const timesheetTranslations = useTranslations("timesheet");
+  const { autocompleteListboxProps } = useHeroUILabels();
   const {
     typedTaskName,
     willCreateTask,
@@ -39,6 +42,7 @@ export function TaskSelector({ tasks, taskName, selectedTaskId, onTaskChange, ca
       isRequired={isRequired}
       allowsCustomValue
       menuTrigger="focus"
+      listboxProps={autocompleteListboxProps}
       isDisabled={isDisabled}
       description={buildTaskDescription({ timesheetTranslations, isDisabled, willCreateTask, typedTaskName })}
       isInvalid={isUnknownTask}

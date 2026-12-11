@@ -49,8 +49,14 @@ jest.mock("@heroui/react", () => ({
     </select>
   ),
   SelectItem: ({ children }) => <option>{children}</option>,
-  Pagination: ({ total, page, onChange }) => (
-    <div data-testid="pagination" data-total={total} data-page={page}>
+  Pagination: ({ total, page, onChange, getItemAriaLabel }) => (
+    <div
+      data-testid="pagination"
+      data-total={total}
+      data-page={page}
+      data-next-label={getItemAriaLabel("next")}
+      data-page-label={getItemAriaLabel(page)}
+    >
       <button onClick={() => onChange(page + 1)}>next</button>
     </div>
   ),
@@ -138,6 +144,15 @@ describe("OrdersDetailCard", () => {
     mockUseOrdersDetailData = { ...mockUseOrdersDetailData, totalPages: 3, page: 1 };
     render(<OrdersDetailCard orders={ORDERS} formatCurrency={formatCurrency} />);
     expect(screen.getByTestId("pagination")).toBeInTheDocument();
+  });
+
+  it("labels the pagination buttons with translated texts", () => {
+    mockUseOrdersDetailData = { ...mockUseOrdersDetailData, totalPages: 3, page: 2 };
+    render(<OrdersDetailCard orders={ORDERS} formatCurrency={formatCurrency} />);
+
+    const pagination = screen.getByTestId("pagination");
+    expect(pagination).toHaveAttribute("data-next-label", "nextPage");
+    expect(pagination).toHaveAttribute("data-page-label", "page 2");
   });
 
   it("renders OrdersFilters and ReportsOrdersList", () => {

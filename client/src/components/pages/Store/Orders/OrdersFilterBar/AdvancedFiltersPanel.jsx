@@ -4,6 +4,7 @@ import { Button, DateRangePicker, NumberInput, Select, SelectItem } from "@herou
 import { parseDate } from "@internationalized/date";
 import { useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
 
 const ORDER_STATUSES = ["open", "closed", "paid", "refunded"];
@@ -11,6 +12,7 @@ const ORDER_STATUSES = ["open", "closed", "paid", "refunded"];
 export function AdvancedFiltersPanel({ filters, paymentMethods, onFiltersChange, onApplyFilters, onClearFilters }) {
   const ordersTranslations = useTranslations("orders");
   const statusTranslations = useTranslations("status");
+  const { selectListboxProps } = useHeroUILabels();
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
   const updateFilter = (key, value) => {
@@ -56,6 +58,7 @@ export function AdvancedFiltersPanel({ filters, paymentMethods, onFiltersChange,
         </Select>
 
         <Select
+          listboxProps={selectListboxProps}
           aria-label={ordersTranslations("filter.paymentMethodLabel")}
           label={ordersTranslations("filter.paymentMethodLabel")}
           selectedKeys={[filters.paymentMethod ?? "__all__"]}

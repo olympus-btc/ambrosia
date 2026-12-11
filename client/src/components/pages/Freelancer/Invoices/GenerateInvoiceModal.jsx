@@ -17,6 +17,7 @@ import { parseDate } from "@internationalized/date";
 import { useTranslations } from "next-intl";
 
 import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 import { useConfigurations } from "@/providers/configurations/configurationsProvider";
 
 import {
@@ -69,6 +70,7 @@ export function GenerateInvoiceModal({
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const { config: businessConfig } = useConfigurations();
   const configuredLightningInvoiceExpiryDays = getConfiguredLightningInvoiceExpiryDays(businessConfig);
+  const { selectListboxProps } = useHeroUILabels();
   const [invoiceForm, setInvoiceForm] = useState(EMPTY_INVOICE_FORM);
   const [lightningInvoiceExpiryDays, setLightningInvoiceExpiryDays] = useState(configuredLightningInvoiceExpiryDays);
   const [invoicePreview, setInvoicePreview] = useState(null);
@@ -208,6 +210,7 @@ export function GenerateInvoiceModal({
         <ModalBody>
           <form id={GENERATE_INVOICE_FORM_ID} className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={handleSubmit}>
             <Select
+              listboxProps={selectListboxProps}
               label={invoiceTranslations("generate.clientLabel")}
               selectedKeys={invoiceForm.clientId ? [invoiceForm.clientId] : []}
               isRequired
@@ -272,6 +275,7 @@ export function GenerateInvoiceModal({
 
             {needsBankPayoutAccount && (
               <Select
+                listboxProps={selectListboxProps}
                 label={invoiceTranslations("generate.payoutAccountLabel")}
                 selectedKeys={invoiceForm.payoutAccountId ? [invoiceForm.payoutAccountId] : []}
                 isRequired

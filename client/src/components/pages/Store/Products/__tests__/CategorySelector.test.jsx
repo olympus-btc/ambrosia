@@ -26,6 +26,8 @@ jest.mock("@heroui/react", () => ({
     onSelectionChange,
     isLoading,
     menuTrigger,
+    listboxProps,
+    clearButtonProps,
   }) => {
     const React = jest.requireActual("react");
     const [isOpen, setIsOpen] = React.useState(false);
@@ -33,7 +35,11 @@ jest.mock("@heroui/react", () => ({
     const visibleItems = isOpen ? items : [];
 
     return (
-      <div>
+      <div
+        data-testid="category-autocomplete"
+        data-empty-content={listboxProps?.emptyContent}
+        data-clear-button-label={clearButtonProps?.["aria-label"]}
+      >
         <input
           aria-label={label}
           value={inputValue}
@@ -125,6 +131,14 @@ describe("CategorySelector", () => {
     await userEvent.click(screen.getByLabelText("modal.productCategoryLabel"));
 
     expect(screen.getByText("No categories yet. Type to create one.")).toBeInTheDocument();
+  });
+
+  it("passes translated texts for the empty list and the clear button to the Autocomplete", () => {
+    renderSelector();
+
+    const categoryAutocomplete = screen.getByTestId("category-autocomplete");
+    expect(categoryAutocomplete).toHaveAttribute("data-empty-content", "noMatchingOptions");
+    expect(categoryAutocomplete).toHaveAttribute("data-clear-button-label", "clearValue");
   });
 
   it("disables combobox when categoriesLoading is true", () => {

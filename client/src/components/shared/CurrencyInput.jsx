@@ -2,6 +2,8 @@
 
 import { Autocomplete, AutocompleteItem } from "@heroui/react";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 export function currencySearchFilter(textValue, inputValue) {
   return textValue.toLowerCase().includes(inputValue.toLowerCase());
 }
@@ -20,6 +22,8 @@ export function CurrencyInput({
   isRequired,
   placeholder,
 }) {
+  const { autocompleteListboxProps, autocompleteClearButtonProps } = useHeroUILabels();
+
   return (
     <Autocomplete
       className={className}
@@ -34,6 +38,8 @@ export function CurrencyInput({
       isRequired={isRequired}
       placeholder={placeholder}
       isClearable
+      clearButtonProps={autocompleteClearButtonProps}
+      listboxProps={autocompleteListboxProps}
       allowsCustomValue={false}
       menuTrigger="focus"
       inputProps={{

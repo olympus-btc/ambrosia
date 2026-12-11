@@ -16,6 +16,8 @@ import { parseDate } from "@internationalized/date";
 import { Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+
 import { DurationInput } from "./DurationInput";
 import { TaskSelector } from "./TaskSelector";
 import { TimeEntryModalFooter } from "./TimeEntryModalFooter";
@@ -42,6 +44,7 @@ export function TimeEntryModal({
 }) {
   const activeLocale = useLocale();
   const timesheetTranslations = useTranslations("timesheet");
+  const { selectListboxProps } = useHeroUILabels();
   const readableEntryDate = isReadOnly && timeEntryForm.entryDate
     ? formatReadableDate(timeEntryForm.entryDate, activeLocale)
     : "";
@@ -97,6 +100,7 @@ export function TimeEntryModal({
         <ModalBody>
           <form className="space-y-4" onSubmit={handleSubmit}>
             <Select
+              listboxProps={selectListboxProps}
               label={timesheetTranslations("modal.projectLabel")}
               placeholder={timesheetTranslations("modal.projectPlaceholder")}
               isRequired={!isReadOnly}
