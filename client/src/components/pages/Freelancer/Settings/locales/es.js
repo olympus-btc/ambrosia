@@ -17,6 +17,23 @@ const freelancerSettingsEs = {
       errorTitle: "Error",
       errorDescription: "No se pudo guardar el plazo de pago de facturas Lightning.",
     },
+    cardLightningInvoiceDescription: {
+      title: "Descripción de facturas Lightning",
+      description: "Texto que ven tus clientes en su billetera al pagar una factura Lightning. Puedes usar uno distinto en cada cliente.",
+      label: "Formato de la descripción",
+      dateFormatLabel: "Formato de fecha",
+      dateFormats: {
+        DAY_MONTH_YEAR: "DD/MM/AAAA",
+        MONTH_DAY_YEAR: "MM/DD/AAAA",
+        YEAR_MONTH_DAY: "AAAA-MM-DD",
+      },
+      restoreButton: "Restaurar original",
+      saveButton: "Guardar",
+      successTitle: "Descripción actualizada",
+      successDescription: "La descripción de facturas Lightning se guardó correctamente.",
+      errorTitle: "Error",
+      errorDescription: "No se pudo guardar la descripción de facturas Lightning.",
+    },
     cardInfo: {
       title: "Información del negocio",
       name: "Nombre",
