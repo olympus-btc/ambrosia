@@ -59,6 +59,8 @@ const freelanceInvoicesEs = {
       lightningInvoiceExpiresOn: "El código QR de Lightning vencerá el",
       lightningInvoiceLongExpiryWarning: "Plazo largo: el monto en sats queda fijo con el tipo de cambio de Bitcoin de hoy.",
       lightningInvoiceExpirySummary: "Vence:",
+      lightningInvoiceDescriptionLabel: "Descripción",
+      lightningInvoiceDescriptionHelp: "Solo para esta factura. Tu cliente la verá al pagar.",
       confirmationNote: "Al confirmar se crea la factura y se bloquean los registros de tiempo incluidos.",
       previewTitle: "Vista previa de factura",
       previewSubtitle: "Estos conceptos se incluirán si generas la factura.",
