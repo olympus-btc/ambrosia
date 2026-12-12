@@ -44,7 +44,7 @@ class InvoicePayoutSnapshotMigrationTest {
 
     @Test
     fun `rejects an encrypted payout snapshot while the json check from V44 is still in place`() {
-        migrateUpTo("62")
+        migrateUpTo("63")
 
         openConnection().use { connection ->
             seedClientProjectAndTask(connection)
@@ -61,7 +61,7 @@ class InvoicePayoutSnapshotMigrationTest {
 
     @Test
     fun `accepts an encrypted payout snapshot once the json check is removed`() {
-        migrateUpTo("62")
+        migrateUpTo("63")
         migrateToLatest()
 
         openConnection().use { connection ->
@@ -77,7 +77,7 @@ class InvoicePayoutSnapshotMigrationTest {
 
     @Test
     fun `keeps existing invoices and every row linked to them after the migration`() {
-        migrateUpTo("62")
+        migrateUpTo("63")
         val legacyPayoutSnapshot = """{"id":"legacy-account","type":"bank","accountHolder":"Jane Doe"}"""
         val bankInvoiceId = UUID.randomUUID().toString()
         val lightningInvoiceId = UUID.randomUUID().toString()
@@ -109,7 +109,7 @@ class InvoicePayoutSnapshotMigrationTest {
 
     @Test
     fun `keeps the unique invoice number and the status check after the migration`() {
-        migrateUpTo("62")
+        migrateUpTo("63")
         migrateToLatest()
 
         openConnection().use { connection ->
@@ -132,7 +132,7 @@ class InvoicePayoutSnapshotMigrationTest {
 
     @Test
     fun `startup backfill encrypts a legacy plaintext payout snapshot on the migrated schema`() {
-        migrateUpTo("62")
+        migrateUpTo("63")
         val legacyPayoutSnapshot = """{"id":"legacy-account","type":"bank","accountHolder":"Jane Doe"}"""
         val invoiceId = UUID.randomUUID().toString()
         openConnection().use { connection ->
