@@ -65,6 +65,11 @@ class ClientService {
         }
     }
 
+    private fun normalizedLightningInvoiceDescriptionTemplate(clientRequest: FreelanceClientUpsert): String? =
+        clientRequest.lightningInvoiceDescriptionTemplate
+            ?.trim()
+            ?.takeIf { descriptionTemplate -> descriptionTemplate.isNotEmpty() }
+
     private fun isValidClientRequest(clientRequest: FreelanceClientUpsert): Boolean =
         normalizedPaymentMethods(clientRequest).let { paymentMethods ->
             clientRequest.name.isNotBlank() &&
@@ -86,6 +91,7 @@ class ClientService {
             paymentMethod = paymentMethods.first(),
             paymentMethods = paymentMethods,
             payoutAccountId = clientEntity.payoutAccountId?.value?.toString(),
+            lightningInvoiceDescriptionTemplate = clientEntity.lightningInvoiceDescriptionTemplate,
             isDeleted = clientEntity.isDeleted,
             createdAt = clientEntity.createdAt,
         )
@@ -120,6 +126,7 @@ class ClientService {
                         billingCycle = clientRequest.billingCycle
                         paymentMethod = paymentMethods.first()
                         payoutAccountId = null
+                        lightningInvoiceDescriptionTemplate = normalizedLightningInvoiceDescriptionTemplate(clientRequest)
                         isDeleted = false
                         createdAt = LocalDateTime.now().toString()
                     }.id.value
@@ -147,6 +154,7 @@ class ClientService {
             clientEntity.billingCycle = clientRequest.billingCycle
             clientEntity.paymentMethod = paymentMethods.first()
             clientEntity.payoutAccountId = null
+            clientEntity.lightningInvoiceDescriptionTemplate = normalizedLightningInvoiceDescriptionTemplate(clientRequest)
             replaceClientPaymentMethods(clientUuid, paymentMethods)
             logger.info("Freelance client updated: $clientId")
             true

@@ -42,6 +42,8 @@ const freelanceClientsEn = {
       paymentMethodsLabel: "Payment methods",
       paymentMethodsError: "At least one payment method is required",
       addPaymentMethodButton: "Add",
+      lightningInvoiceDescriptionLabel: "Lightning invoice description",
+      lightningInvoiceDescriptionHelp: "Leave it empty to use the general format from Settings",
       submitButton: "Add",
       editButton: "Save",
       cancelButton: "Cancel",

@@ -1,7 +1,6 @@
 "use client";
 
-import { Button, Chip, Popover, PopoverContent, PopoverTrigger } from "@heroui/react";
-import { Braces, Check } from "lucide-react";
+import { VariablePicker } from "@components/shared/TemplateVariables";
 
 const VARIABLE_GROUPS = [
   {
@@ -42,54 +41,24 @@ const VARIABLE_GROUPS = [
 ];
 
 export function TemplateVariablePicker({ templateText = "", ticketType, onSelect, onDeselect, settingsTranslations }) {
-  const availableVariableGroups = VARIABLE_GROUPS.filter(
-    (variableGroup) => !variableGroup.ticketType || variableGroup.ticketType === ticketType,
-  );
+  const availableVariableGroups = VARIABLE_GROUPS
+    .filter((variableGroup) => !variableGroup.ticketType || variableGroup.ticketType === ticketType)
+    .map(({ group, variables }) => ({
+      group,
+      groupLabel: settingsTranslations(`templates.variables.groups.${group}`),
+      variables: variables.map(({ key, label }) => ({
+        key,
+        variableLabel: settingsTranslations(`templates.variables.${label}`),
+      })),
+    }));
 
   return (
-    <Popover placement="bottom-end">
-      <PopoverTrigger>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="light"
-          className="text-gray-400 hover:text-primary-500"
-          aria-label={settingsTranslations("templates.variables.title")}
-        >
-          <Braces className="w-4 h-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="p-3 w-60">
-        {availableVariableGroups.map(({ group, variables }) => (
-          <div key={group} className="mb-3 w-full last:mb-0">
-            <p className="mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-              {settingsTranslations(`templates.variables.groups.${group}`)}
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {variables.map(({ key, label }) => {
-                const isSelected = templateText.includes(key);
-                return (
-                  <Chip
-                    key={key}
-                    size="sm"
-                    variant="flat"
-                    color="primary"
-                    role="button"
-                    aria-pressed={isSelected}
-                    startContent={isSelected ? <Check className="w-3 h-3" /> : null}
-                    className={isSelected
-                      ? "cursor-pointer bg-green-800 text-xs text-white border border-green-800"
-                      : "cursor-pointer bg-green-200 text-xs text-green-800 border border-green-300"}
-                    onClick={() => (isSelected ? onDeselect(key) : onSelect(key))}
-                  >
-                    {settingsTranslations(`templates.variables.${label}`)}
-                  </Chip>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </PopoverContent>
-    </Popover>
+    <VariablePicker
+      title={settingsTranslations("templates.variables.title")}
+      variableGroups={availableVariableGroups}
+      templateText={templateText}
+      onSelect={onSelect}
+      onDeselect={onDeselect}
+    />
   );
 }

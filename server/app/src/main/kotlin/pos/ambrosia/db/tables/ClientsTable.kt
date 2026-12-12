@@ -14,6 +14,7 @@ object ClientsTable : SQLiteUUIDTable("clients") {
     val billingCycle = varchar("billing_cycle", 20)
     val paymentMethod = varchar("payment_method", 20)
     val payoutAccountId = optReference("payout_account_id", PayoutAccountsTable)
+    val lightningInvoiceDescriptionTemplate = text("lightning_invoice_description_template").nullable()
     val isDeleted = bool("is_deleted").default(false)
     val createdAt = varchar("created_at", 50)
 }
@@ -29,6 +30,7 @@ class ClientEntity(
     var billingCycle by ClientsTable.billingCycle
     var paymentMethod by ClientsTable.paymentMethod
     var payoutAccountId by ClientsTable.payoutAccountId
+    var lightningInvoiceDescriptionTemplate by ClientsTable.lightningInvoiceDescriptionTemplate
     var isDeleted by ClientsTable.isDeleted
     var createdAt by ClientsTable.createdAt
 }

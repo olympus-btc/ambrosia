@@ -25,6 +25,7 @@ const EMPTY_CLIENT_FORM = {
   hourlyRateCents: 0,
   billingCycle: "monthly",
   paymentMethods: ["bank"],
+  lightningInvoiceDescriptionTemplate: "",
 };
 
 function toClientRequest(clientForm) {
@@ -34,6 +35,7 @@ function toClientRequest(clientForm) {
     hourlyRateCents: clientForm.hourlyRateCents,
     billingCycle: clientForm.billingCycle,
     paymentMethods: clientForm.paymentMethods,
+    lightningInvoiceDescriptionTemplate: clientForm.lightningInvoiceDescriptionTemplate.trim() || null,
   };
 }
 
@@ -76,6 +78,7 @@ export function Clients() {
       hourlyRateCents: client.hourlyRateCents ?? 0,
       billingCycle: client.billingCycle ?? "monthly",
       paymentMethods: client.paymentMethods?.length ? client.paymentMethods : [client.paymentMethod ?? "bank"],
+      lightningInvoiceDescriptionTemplate: client.lightningInvoiceDescriptionTemplate ?? "",
     });
     setFormMode("edit");
     setIsFormModalOpen(true);

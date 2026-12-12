@@ -120,6 +120,29 @@ class ClientServiceTest {
     }
 
     @Test
+    fun `stores and clears the lightning invoice description template`() {
+        val currencyId = ExposedTestDb.seedCurrency("USD")
+        val clientRequest =
+            FreelanceClientUpsert(
+                name = "Acme",
+                currencyId = currencyId,
+                hourlyRateCents = 7500,
+                billingCycle = "monthly",
+                paymentMethods = listOf("lightning"),
+                lightningInvoiceDescriptionTemplate = " {{client.name}} {{invoice.number}} ",
+            )
+
+        val clientId = assertNotNull(service.addClient(clientRequest))
+        assertEquals("{{client.name}} {{invoice.number}}", service.getClientById(clientId)?.lightningInvoiceDescriptionTemplate)
+
+        assertTrue(service.updateClient(clientId, clientRequest.copy(lightningInvoiceDescriptionTemplate = "{{invoice.number}}")))
+        assertEquals("{{invoice.number}}", service.getClientById(clientId)?.lightningInvoiceDescriptionTemplate)
+
+        assertTrue(service.updateClient(clientId, clientRequest.copy(lightningInvoiceDescriptionTemplate = "   ")))
+        assertNull(service.getClientById(clientId)?.lightningInvoiceDescriptionTemplate)
+    }
+
+    @Test
     fun `updateClient returns false for invalid missing or deleted client`() {
         val currencyId = ExposedTestDb.seedCurrency("USD")
         val deletedClientId = ExposedTestDb.seedFreelanceClient(currencyId = currencyId, isDeleted = true)

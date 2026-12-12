@@ -1,18 +1,15 @@
 "use client";
 
-import { useRef } from "react";
-
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button, Input, Select, SelectItem, Tooltip } from "@heroui/react";
 import { Bold, ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 
 import { DeleteButton } from "@components/shared/DeleteButton";
+import { useTemplateVariableInsertion } from "@components/shared/TemplateVariables";
 
 import { DEFAULT_TICKET_TYPE, ELEMENT_TYPES_BY_TICKET_TYPE } from "./defaults";
-import { insertVariable } from "./insertVariable";
 import { LogoImageSection, LogoSourceSelect } from "./LogoSource";
-import { removeVariable } from "./removeVariable";
 import { resolveTemplateVariables } from "./TicketElements";
 import { useLogoSource } from "./useLogoSource";
 import { TemplateVariablePicker } from "./VariablePicker";
@@ -61,22 +58,10 @@ export function TemplateElementRow({ templateElement, ticketType = DEFAULT_TICKE
     return { type: selectedType };
   };
 
-  const cursorRangeRef = useRef(null);
-
-  const rememberCursorRange = (event) => {
-    cursorRangeRef.current = { start: event.target.selectionStart, end: event.target.selectionEnd };
-  };
-
-  const selectVariable = (variable) => {
-    const { updatedTemplateText, cursorPosition } = insertVariable(templateElement.value ?? "", variable, cursorRangeRef.current);
-    cursorRangeRef.current = { start: cursorPosition, end: cursorPosition };
-    handleChange({ value: updatedTemplateText });
-  };
-
-  const deselectVariable = (variable) => {
-    cursorRangeRef.current = null;
-    handleChange({ value: removeVariable(templateElement.value ?? "", variable) });
-  };
+  const { rememberCursorRange, selectVariable, deselectVariable } = useTemplateVariableInsertion(
+    templateElement.value ?? "",
+    (updatedTemplateText) => handleChange({ value: updatedTemplateText }),
+  );
 
   const typeLabel = settingsTranslations(`templates.elementTypes.${templateElementType}`);
   const resolvedSummary = resolveTemplateVariables(templateElement.value ?? "", businessConfig, printFormats);

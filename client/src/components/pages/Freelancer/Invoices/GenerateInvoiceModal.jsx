@@ -12,6 +12,7 @@ import {
   ModalHeader,
   Select,
   SelectItem,
+  Textarea,
 } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
 import { useTranslations } from "next-intl";
@@ -19,6 +20,8 @@ import { useTranslations } from "next-intl";
 import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 import { useConfigurations } from "@/providers/configurations/configurationsProvider";
+
+import { MAX_LIGHTNING_INVOICE_DESCRIPTION_LENGTH } from "../LightningInvoiceDescription";
 
 import {
   formatInvoiceAmount,
@@ -74,6 +77,7 @@ export function GenerateInvoiceModal({
   const [invoiceForm, setInvoiceForm] = useState(EMPTY_INVOICE_FORM);
   const [lightningInvoiceExpiryDays, setLightningInvoiceExpiryDays] = useState(configuredLightningInvoiceExpiryDays);
   const [invoicePreview, setInvoicePreview] = useState(null);
+  const [lightningInvoiceDescription, setLightningInvoiceDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -143,6 +147,17 @@ export function GenerateInvoiceModal({
     return invoiceRequest;
   };
 
+  const buildGenerateInvoiceRequest = () => {
+    const editedLightningInvoiceDescription = lightningInvoiceDescription.trim();
+    const hasEditedLightningInvoiceDescription =
+      editedLightningInvoiceDescription && editedLightningInvoiceDescription !== invoicePreview.lightningInvoiceDescription;
+
+    return {
+      ...buildInvoiceRequest(),
+      ...(hasEditedLightningInvoiceDescription && { lightningInvoiceDescription: editedLightningInvoiceDescription }),
+    };
+  };
+
   const updateInvoiceForm = (invoiceFormUpdates) => {
     setInvoicePreview(null);
     setInvoiceForm((previousInvoiceForm) => ({
@@ -159,6 +174,7 @@ export function GenerateInvoiceModal({
       setIsPreviewing(true);
       const previewedInvoice = await onPreview(buildInvoiceRequest());
       setInvoicePreview(previewedInvoice);
+      setLightningInvoiceDescription(previewedInvoice?.lightningInvoiceDescription ?? "");
     } catch {
       return;
     } finally {
@@ -179,7 +195,7 @@ export function GenerateInvoiceModal({
     isSubmittingRef.current = true;
     try {
       setIsSubmitting(true);
-      await onSubmit(buildInvoiceRequest());
+      await onSubmit(buildGenerateInvoiceRequest());
       onClose();
     } catch {
       return;
@@ -202,7 +218,7 @@ export function GenerateInvoiceModal({
         backdrop: "backdrop-blur-xs bg-white/10",
         wrapper: "items-start h-auto",
         base: "my-auto max-h-[90dvh] overflow-hidden",
-        body: "min-h-0",
+        body: "min-h-0 overflow-y-auto",
       }}
     >
       <ModalContent>
@@ -273,6 +289,23 @@ export function GenerateInvoiceModal({
               </Select>
             )}
 
+            {invoicePreview?.lightningInvoiceDescription && (
+              <Textarea
+                label={invoiceTranslations("generate.lightningInvoiceDescriptionLabel")}
+                description={`${invoiceTranslations("generate.lightningInvoiceDescriptionHelp")} ${lightningInvoiceDescription.length}/${MAX_LIGHTNING_INVOICE_DESCRIPTION_LENGTH}`}
+                placeholder={invoicePreview.lightningInvoiceDescription}
+                value={lightningInvoiceDescription}
+                maxLength={MAX_LIGHTNING_INVOICE_DESCRIPTION_LENGTH}
+                minRows={1}
+                maxRows={3}
+                isDisabled={isSubmitting}
+                onChange={(descriptionChangeEvent) => setLightningInvoiceDescription(descriptionChangeEvent.target.value.replace(/\s*\n\s*/g, " "))}
+                onKeyDown={(descriptionKeyEvent) => {
+                  if (descriptionKeyEvent.key === "Enter") descriptionKeyEvent.preventDefault();
+                }}
+              />
+            )}
+
             {needsBankPayoutAccount && (
               <Select
                 listboxProps={selectListboxProps}
@@ -324,7 +357,7 @@ export function GenerateInvoiceModal({
             </div>
 
             {invoicePreview && (
-              <div className="flex min-h-0 flex-col rounded-lg border border-gray-200 overflow-hidden">
+              <div className="flex min-h-36 flex-col rounded-lg border border-gray-200 overflow-hidden">
                 <div className="bg-gray-50 px-3 py-2">
                   <p className="text-sm font-semibold text-gray-800">
                     {invoiceTranslations("generate.previewTitle")}

@@ -59,6 +59,8 @@ const freelanceInvoicesEn = {
       lightningInvoiceExpiresOn: "The Lightning QR code will expire on",
       lightningInvoiceLongExpiryWarning: "Long term: the amount in sats is locked at today's Bitcoin rate.",
       lightningInvoiceExpirySummary: "Due:",
+      lightningInvoiceDescriptionLabel: "Description",
+      lightningInvoiceDescriptionHelp: "For this invoice only. Your client sees it when paying.",
       confirmationNote: "Confirming creates the invoice and locks the included billable time entries.",
       previewTitle: "Invoice preview",
       previewSubtitle: "These line items will be included if you generate the invoice.",

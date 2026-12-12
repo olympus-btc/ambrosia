@@ -12,6 +12,7 @@ import { TUTORIAL_TOUR } from "@components/shared/Settings/Tutorials/tutorialTou
 import { FREELANCER_HOME_ROUTE } from "../routes";
 
 import { FreelancerInfo } from "./FreelancerInfo";
+import { LightningInvoiceDescriptionCard } from "./LightningInvoiceDescription";
 import { LightningInvoiceExpiryCard } from "./LightningInvoiceExpiry";
 import { PayoutAccounts } from "./PayoutAccounts";
 
@@ -33,6 +34,7 @@ export function FreelancerSettings() {
           <Currency />
           <DailySessionResetCard />
           <LightningInvoiceExpiryCard />
+          <LightningInvoiceDescriptionCard />
         </>
       ),
     },

@@ -7,6 +7,20 @@ jest.mock("next-intl", () => ({
   useTranslations: () => (translationKey) => translationKey,
 }));
 
+jest.mock("@/providers/configurations/configurationsProvider", () => ({
+  useConfigurations: () => ({
+    config: {
+      businessName: "Alice Freelance",
+      lightningInvoiceDescriptionTemplate: "{{config.businessName}} for {{client.name}}",
+    },
+  }),
+}));
+
+jest.mock("@components/shared/TemplateVariables", () => ({
+  ...jest.requireActual("@components/shared/TemplateVariables"),
+  VariablePicker: () => null,
+}));
+
 jest.mock("@heroui/react", () => ({
   Button: ({ children, isDisabled, isLoading, onPress, type = "button" }) => (
     <button type={type} disabled={isDisabled || isLoading} onClick={onPress}>
@@ -23,10 +37,10 @@ jest.mock("@heroui/react", () => ({
       )}
     </span>
   ),
-  Input: ({ label, value, onChange }) => (
+  Input: ({ label, value, onChange, placeholder }) => (
     <label>
       {label}
-      <input value={value} onChange={onChange} />
+      <input value={value} placeholder={placeholder} onChange={onChange} />
     </label>
   ),
   Modal: ({ children, isOpen }) => (isOpen ? <div>{children}</div> : null),
@@ -67,6 +81,7 @@ jest.mock("@heroui/react", () => ({
     );
   },
   SelectItem: ({ children }) => <>{children}</>,
+  Tooltip: ({ children }) => <>{children}</>,
 }));
 
 const defaultClientForm = {
@@ -76,6 +91,7 @@ const defaultClientForm = {
   hourlyRateCents: 7500,
   billingCycle: "monthly",
   paymentMethods: ["bank"],
+  lightningInvoiceDescriptionTemplate: "",
 };
 
 const currencies = [{ id: "currency-1", acronym: "USD", name: "US Dollar" }];
@@ -125,5 +141,30 @@ describe("ClientFormModal", () => {
 
     expect(screen.getByRole("button", { name: "modal.submitButton" })).toBeDisabled();
     expect(screen.getByText("modal.paymentMethodsError")).toBeInTheDocument();
+  });
+
+  it("hides the invoice description for clients that do not pay with Lightning", () => {
+    renderClientFormModal({ paymentMethods: ["bank"] });
+
+    expect(screen.queryByLabelText("modal.lightningInvoiceDescriptionLabel")).not.toBeInTheDocument();
+  });
+
+  it("previews the general description while the client has none of its own", () => {
+    renderClientFormModal({ paymentMethods: ["lightning"] });
+
+    expect(screen.getByLabelText("modal.lightningInvoiceDescriptionLabel")).toHaveAttribute(
+      "placeholder",
+      "{{config.businessName}} for {{client.name}}",
+    );
+    expect(screen.getByText("Alice Freelance for Acme")).toBeInTheDocument();
+  });
+
+  it("reports the description typed for the client", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderClientFormModal({ paymentMethods: ["lightning"] });
+
+    await user.type(screen.getByLabelText("modal.lightningInvoiceDescriptionLabel"), "D");
+
+    expect(onChange).toHaveBeenCalledWith({ lightningInvoiceDescriptionTemplate: "D" });
   });
 });

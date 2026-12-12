@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { GenerateInvoiceModal } from "../GenerateInvoiceModal";
 
@@ -46,6 +46,16 @@ jest.mock("@heroui/react", () => ({
       />
     );
   },
+  Textarea: ({ label: inputLabel, value: inputValue, onChange: onInputChange, onKeyDown: onInputKeyDown, placeholder, maxLength }) => (
+    <textarea
+      aria-label={inputLabel}
+      value={inputValue}
+      onChange={onInputChange}
+      onKeyDown={onInputKeyDown}
+      placeholder={placeholder}
+      maxLength={maxLength}
+    />
+  ),
   Modal: ({ children: modalContent, isOpen }) => (isOpen ? <div role="dialog">{modalContent}</div> : null),
   ModalBody: ({ children: modalBodyContent }) => <div>{modalBodyContent}</div>,
   ModalContent: ({ children: modalSections }) => <div>{modalSections}</div>,
@@ -256,5 +266,74 @@ describe("GenerateInvoiceModal Lightning payment term", () => {
     await waitFor(() => {
       expect(onPreview).toHaveBeenCalledWith(expect.not.objectContaining({ lightningInvoiceExpiryDays: expect.anything() }));
     });
+  });
+});
+
+describe("GenerateInvoiceModal lightning invoice description", () => {
+  const previewWithDescription = { ...invoicePreview, lightningInvoiceDescription: "Alice Freelance 2026-000012" };
+  const descriptionInput = () => screen.getByLabelText("generate.lightningInvoiceDescriptionLabel");
+
+  async function previewInvoice(modalOptions) {
+    const invoiceHandlers = renderGenerateInvoiceModal(modalOptions);
+    selectBillingPeriod("2026-11-30/2026-12-04");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.previewButton" }));
+    });
+    return invoiceHandlers;
+  }
+
+  async function generateInvoice() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "generate.submitButton" }));
+    });
+  }
+
+  it("offers the resolved description for editing once the invoice is previewed", async () => {
+    renderGenerateInvoiceModal();
+    expect(screen.queryByLabelText("generate.lightningInvoiceDescriptionLabel")).not.toBeInTheDocument();
+    cleanup();
+
+    await previewInvoice({ onPreview: jest.fn().mockResolvedValue(previewWithDescription) });
+
+    expect(descriptionInput()).toHaveValue("Alice Freelance 2026-000012");
+    expect(descriptionInput()).toHaveAttribute("maxlength", "128");
+  });
+
+  it("does not offer a description when the preview has none", async () => {
+    await previewInvoice({ clients: [bankClient] });
+
+    expect(screen.queryByLabelText("generate.lightningInvoiceDescriptionLabel")).not.toBeInTheDocument();
+  });
+
+  it("generates the invoice with the edited description", async () => {
+    const { onSubmit } = await previewInvoice({ onPreview: jest.fn().mockResolvedValue(previewWithDescription) });
+
+    fireEvent.change(descriptionInput(), { target: { value: " Logo redesign " } });
+    await generateInvoice();
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ lightningInvoiceDescription: "Logo redesign" }));
+  });
+
+  it.each(["Alice Freelance 2026-000012", "   "])("keeps the configured format when the description is %p", async (description) => {
+    const { onSubmit } = await previewInvoice({ onPreview: jest.fn().mockResolvedValue(previewWithDescription) });
+
+    fireEvent.change(descriptionInput(), { target: { value: description } });
+    await generateInvoice();
+
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("lightningInvoiceDescription");
+  });
+
+  it("keeps a pasted description in a single line", async () => {
+    await previewInvoice({ onPreview: jest.fn().mockResolvedValue(previewWithDescription) });
+
+    fireEvent.change(descriptionInput(), { target: { value: "Logo\n redesign" } });
+
+    expect(descriptionInput()).toHaveValue("Logo redesign");
+  });
+
+  it("does not generate the invoice when pressing Enter in the description", async () => {
+    await previewInvoice({ onPreview: jest.fn().mockResolvedValue(previewWithDescription) });
+
+    expect(fireEvent.keyDown(descriptionInput(), { key: "Enter" })).toBe(false);
   });
 });
