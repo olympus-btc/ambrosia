@@ -18,6 +18,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 const BILLING_CYCLES = ["weekly", "biweekly", "monthly"];
 const PAYMENT_METHODS = ["bank", "lightning"];
@@ -106,6 +107,7 @@ export function ClientFormModal({
                 label={clientTranslations("modal.currencyLabel")}
                 selectedKeys={clientForm.currencyId ? [clientForm.currencyId] : []}
                 isRequired
+                errorMessage={buildRequiredFieldErrorMessage(clientTranslations("modal.currencyRequired"))}
                 onSelectionChange={(selectedCurrencyKeys) => {
                   const selectedCurrencyId = Array.from(selectedCurrencyKeys)[0] || "";
                   onChange({ currencyId: selectedCurrencyId });
@@ -124,6 +126,7 @@ export function ClientFormModal({
                 step={0.01}
                 value={clientForm.hourlyRateCents / 100}
                 isRequired
+                errorMessage={buildRequiredFieldErrorMessage(clientTranslations("modal.hourlyRateRequired"))}
                 onValueChange={(hourlyRateValue) => {
                   onChange({ hourlyRateCents: Math.round((hourlyRateValue || 0) * 100) });
                 }}
@@ -135,6 +138,7 @@ export function ClientFormModal({
                 label={clientTranslations("modal.billingCycleLabel")}
                 selectedKeys={clientForm.billingCycle ? [clientForm.billingCycle] : []}
                 isRequired
+                errorMessage={buildRequiredFieldErrorMessage(clientTranslations("modal.billingCycleRequired"))}
                 onSelectionChange={(selectedBillingCycleKeys) => {
                   const selectedBillingCycle = Array.from(selectedBillingCycleKeys)[0] || "";
                   onChange({ billingCycle: selectedBillingCycle });

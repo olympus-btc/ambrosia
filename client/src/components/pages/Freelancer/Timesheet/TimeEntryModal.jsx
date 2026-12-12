@@ -17,6 +17,7 @@ import { Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 import { DurationInput } from "./DurationInput";
 import { TaskSelector } from "./TaskSelector";
@@ -104,6 +105,7 @@ export function TimeEntryModal({
               label={timesheetTranslations("modal.projectLabel")}
               placeholder={timesheetTranslations("modal.projectPlaceholder")}
               isRequired={!isReadOnly}
+              errorMessage={buildRequiredFieldErrorMessage(timesheetTranslations("modal.projectRequired"))}
               isDisabled={isReadOnly}
               classNames={isReadOnly ? { base: "opacity-100", trigger: "bg-transparent shadow-none px-0 rounded-none border-b border-gray-100 data-[hover=true]:bg-transparent group-data-[focus=true]:bg-transparent", selectorIcon: "hidden" } : undefined}
               selectedKeys={timeEntryForm.projectId ? [timeEntryForm.projectId] : []}
@@ -141,6 +143,7 @@ export function TimeEntryModal({
                   name="entryDate"
                   label={timesheetTranslations("modal.dateLabel")}
                   isRequired
+                  errorMessage={buildRequiredFieldErrorMessage(timesheetTranslations("modal.dateRequired"))}
                   showMonthAndYearPickers
                   value={timeEntryForm.entryDate ? parseDate(timeEntryForm.entryDate) : null}
                   onChange={(selectedDate) => onChange({ entryDate: selectedDate ? selectedDate.toString() : "" })}

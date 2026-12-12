@@ -74,6 +74,11 @@ const freelancerSettingsEs = {
         clabe: "CLABE",
         lightningAddress: "Dirección Lightning",
       },
+      requiredErrors: {
+        accountHolder: "Ingresa el titular de la cuenta.",
+        bankName: "Ingresa el banco.",
+        currency: "Selecciona una moneda.",
+      },
       placeholders: {
         accountHolder: "Nombre completo",
         bankName: "Ej: BBVA",

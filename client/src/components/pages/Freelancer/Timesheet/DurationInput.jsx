@@ -5,6 +5,8 @@ import { Input } from "@heroui/react";
 import { ChevronsUpDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
+
 import { useDurationDrag } from "./hooks/useDurationDrag";
 import { formatDuration, parseDurationInput, QUARTER_HOUR_MINUTES } from "./utils/quarterHour";
 
@@ -54,7 +56,8 @@ export function DurationInput({ durationMinutes, onDurationChange, isReadOnly = 
         placeholder={timesheetTranslations("modal.durationPlaceholder")}
         inputMode="decimal"
         isRequired={!isReadOnly}
-        isInvalid={isDurationInvalid}
+        isInvalid={isDurationInvalid || undefined}
+        errorMessage={buildRequiredFieldErrorMessage(timesheetTranslations("modal.durationRequired"))}
         value={isDragging ? formatDuration(displayedDurationMinutes) : durationText}
         onChange={handleChange}
         onBlur={handleBlur}

@@ -18,6 +18,7 @@ import {
 import { useTranslations } from "next-intl";
 
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 const PROJECT_STATUSES = ["pending", "in_progress", "done", "paid", "cancelled"];
 
@@ -79,6 +80,7 @@ export function ProjectFormModal({
               label={projectTranslations("modal.clientLabel")}
               selectedKeys={projectForm.clientId ? [projectForm.clientId] : []}
               isRequired
+              errorMessage={buildRequiredFieldErrorMessage(projectTranslations("modal.clientRequired"))}
               isDisabled={isEditMode}
               onSelectionChange={(selectedClientKeys) => {
                 const selectedClientId = Array.from(selectedClientKeys)[0] || "";
@@ -104,6 +106,7 @@ export function ProjectFormModal({
                 label={projectTranslations("modal.statusLabel")}
                 selectedKeys={projectForm.status ? [projectForm.status] : []}
                 isRequired
+                errorMessage={buildRequiredFieldErrorMessage(projectTranslations("modal.statusRequired"))}
                 onSelectionChange={(selectedStatusKeys) => {
                   const selectedStatus = Array.from(selectedStatusKeys)[0] || "";
                   onChange({ status: selectedStatus });
