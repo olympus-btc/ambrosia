@@ -50,12 +50,12 @@ class InvoicePayoutSnapshotMigrationTest {
             seedClientProjectAndTask(connection)
             val encryptedPayoutSnapshot = encryptedPayoutSnapshot("rejects-before-secret")
 
-            val failure =
+            val jsonCheckFailure =
                 assertFailsWith<SQLException> {
                     insertInvoice(connection, UUID.randomUUID().toString(), "INV-REJECTED", encryptedPayoutSnapshot)
                 }
 
-            assertTrue(failure.message.orEmpty().contains("CHECK constraint failed"))
+            assertTrue(jsonCheckFailure.message.orEmpty().contains("CHECK constraint failed"))
         }
     }
 
