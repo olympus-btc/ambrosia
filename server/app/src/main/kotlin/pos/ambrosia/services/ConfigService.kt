@@ -3,6 +3,7 @@ package pos.ambrosia.services
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import pos.ambrosia.db.tables.ConfigEntity
 import pos.ambrosia.models.Config
+import pos.ambrosia.models.TicketDateFormat
 import java.time.ZoneId
 
 class ConfigService {
@@ -25,6 +26,8 @@ class ConfigService {
             priceStep = entity.priceStep,
             dailySessionResetHour = entity.dailySessionResetHour,
             lightningInvoiceExpiryDays = entity.lightningInvoiceExpiryDays,
+            lightningInvoiceDescriptionTemplate = entity.lightningInvoiceDescriptionTemplate,
+            lightningInvoiceDescriptionDateFormat = TicketDateFormat.valueOf(entity.lightningInvoiceDescriptionDateFormat),
         )
 
     fun getConfig(): Config? =
@@ -51,6 +54,8 @@ class ConfigService {
             entity.priceStep = config.priceStep
             entity.dailySessionResetHour = config.dailySessionResetHour
             entity.lightningInvoiceExpiryDays = config.lightningInvoiceExpiryDays
+            entity.lightningInvoiceDescriptionTemplate = config.lightningInvoiceDescriptionTemplate.trim()
+            entity.lightningInvoiceDescriptionDateFormat = config.lightningInvoiceDescriptionDateFormat.name
             true
         }
 
