@@ -5,6 +5,8 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 import org.jetbrains.exposed.v1.dao.IntEntity
 import org.jetbrains.exposed.v1.dao.IntEntityClass
+import pos.ambrosia.models.TicketDateFormat
+import pos.ambrosia.utils.LightningInvoiceDescription
 import pos.ambrosia.utils.LightningInvoiceExpiry
 
 object ConfigTable : IntIdTable("config") {
@@ -24,6 +26,10 @@ object ConfigTable : IntIdTable("config") {
     val priceStep = double("price_step").default(0.01)
     val dailySessionResetHour = integer("daily_session_reset_hour").default(6)
     val lightningInvoiceExpiryDays = integer("lightning_invoice_expiry_days").default(LightningInvoiceExpiry.DEFAULT_DAYS)
+    val lightningInvoiceDescriptionTemplate =
+        text("lightning_invoice_description_template").default(LightningInvoiceDescription.DEFAULT_TEMPLATE)
+    val lightningInvoiceDescriptionDateFormat =
+        varchar("lightning_invoice_description_date_format", 20).default(TicketDateFormat.DAY_MONTH_YEAR.name)
 }
 
 class ConfigEntity(
@@ -47,4 +53,6 @@ class ConfigEntity(
     var priceStep by ConfigTable.priceStep
     var dailySessionResetHour by ConfigTable.dailySessionResetHour
     var lightningInvoiceExpiryDays by ConfigTable.lightningInvoiceExpiryDays
+    var lightningInvoiceDescriptionTemplate by ConfigTable.lightningInvoiceDescriptionTemplate
+    var lightningInvoiceDescriptionDateFormat by ConfigTable.lightningInvoiceDescriptionDateFormat
 }
