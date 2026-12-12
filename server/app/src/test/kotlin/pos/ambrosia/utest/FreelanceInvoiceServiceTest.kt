@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.db.tables.ClientEntity
 import pos.ambrosia.db.tables.InvoiceEntity
 import pos.ambrosia.db.tables.InvoicePaymentsTable
 import pos.ambrosia.db.tables.InvoicesTable
@@ -23,6 +24,7 @@ import pos.ambrosia.models.Config
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
+import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.FreelanceInvoiceService
 import pos.ambrosia.services.WalletRateService
@@ -87,6 +89,7 @@ class FreelanceInvoiceServiceTest {
         assertEquals("USD", freelanceInvoicePreview.currencyAcronym)
         assertEquals(15_000, freelanceInvoicePreview.totalCents)
         assertEquals("bank", freelanceInvoicePreview.paymentMethod)
+        assertNull(freelanceInvoicePreview.lightningInvoiceDescription)
         assertEquals(2, freelanceInvoicePreview.lineItems.size)
         assertEquals(setOf(10_000, 5_000), freelanceInvoicePreview.lineItems.map { previewLineItem -> previewLineItem.amountCents }.toSet())
         assertFalse(timeEntryIsLocked(firstTimeEntryId))
@@ -335,6 +338,113 @@ class FreelanceInvoiceServiceTest {
             }
         }
         assertNull(fakeLightningBackend.lastCreateInvoiceRequest)
+    }
+
+    @Test
+    fun `describes the lightning invoice with the configured template and the saved invoice number`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        configureLightningInvoiceDescription("{{config.businessName}} {{invoice.number}} {{invoice.periodStart}}")
+
+        val createdFreelanceInvoice =
+            runBlocking {
+                freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+            }
+
+        assertEquals(
+            "Alice Freelance ${createdFreelanceInvoice.invoiceNumber} 2026-08-17",
+            fakeLightningBackend.lastCreateInvoiceRequest?.description,
+        )
+    }
+
+    @Test
+    fun `describes the lightning invoice with the client template over the configured one`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        configureLightningInvoiceDescription("{{config.businessName}}")
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work {{invoice.total}}")
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals("Design work 100.00 USD", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `describes the lightning invoice with the default template when nothing is configured`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals("2026-000001 (17/08/2026 - 23/08/2026)", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `previews the same description the lightning invoice is created with`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        val invoiceRequest = lightningInvoiceRequest(clientId = clientId)
+
+        val freelanceInvoicePreview = freelanceInvoiceService.previewDraftInvoice(invoiceRequest)
+        runBlocking { freelanceInvoiceService.createDraftInvoice(invoiceRequest) }
+
+        assertNotNull(freelanceInvoicePreview.lightningInvoiceDescription)
+        assertEquals(
+            freelanceInvoicePreview.lightningInvoiceDescription,
+            fakeLightningBackend.lastCreateInvoiceRequest?.description,
+        )
+    }
+
+    @Test
+    fun `describes the lightning invoice with the requested description over the client template`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work")
+        val invoiceRequest =
+            lightningInvoiceRequest(clientId = clientId)
+                .copy(lightningInvoiceDescription = " Logo redesign {{invoice.number}} ")
+
+        runBlocking { freelanceInvoiceService.createDraftInvoice(invoiceRequest) }
+
+        assertEquals("Logo redesign {{invoice.number}}", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `falls back to the template when the requested description is blank`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work")
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(
+                lightningInvoiceRequest(clientId = clientId).copy(lightningInvoiceDescription = "   "),
+            )
+        }
+
+        assertEquals("Design work", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    private fun configureLightningInvoiceDescription(descriptionTemplate: String) {
+        ConfigService().updateConfig(
+            Config(
+                businessType = "freelancer",
+                businessName = "Alice Freelance",
+                businessAddress = null,
+                businessPhone = null,
+                businessEmail = null,
+                businessTaxId = null,
+                businessLogoUrl = null,
+                lightningInvoiceDescriptionTemplate = descriptionTemplate,
+                lightningInvoiceDescriptionDateFormat = TicketDateFormat.YEAR_MONTH_DAY,
+            ),
+        )
+    }
+
+    private fun setClientLightningInvoiceDescriptionTemplate(
+        clientId: String,
+        descriptionTemplate: String,
+    ) {
+        transaction {
+            ClientEntity.findById(UUID.fromString(clientId))?.lightningInvoiceDescriptionTemplate = descriptionTemplate
+        }
     }
 
     private fun seedLightningClientWithBillableTimeEntry(): String {

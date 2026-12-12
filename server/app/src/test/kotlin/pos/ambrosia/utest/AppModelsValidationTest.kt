@@ -247,6 +247,7 @@ class AppModelsValidationTest {
         assertFailsWith<RequestValidationException> { validConfig.copy(businessLogoUrl = "x".repeat(2049)) }
         assertFailsWith<RequestValidationException> { validConfig.copy(timezone = "x".repeat(51)) }
         assertFailsWith<RequestValidationException> { validConfig.copy(tipPercentages = "x".repeat(51)) }
+        assertFailsWith<RequestValidationException> { validConfig.copy(lightningInvoiceDescriptionTemplate = "x".repeat(501)) }
     }
 
     @Test
@@ -283,6 +284,7 @@ class AppModelsValidationTest {
         assertFailsWith<RequestValidationException> { validFreelanceClient.copy(name = "x".repeat(256)) }
         assertFailsWith<RequestValidationException> { validFreelanceClient.copy(billingCycle = "x".repeat(21)) }
         assertFailsWith<RequestValidationException> { validFreelanceClient.copy(paymentMethod = "x".repeat(21)) }
+        assertFailsWith<RequestValidationException> { validFreelanceClient.copy(lightningInvoiceDescriptionTemplate = "x".repeat(501)) }
     }
 
     @Test
@@ -293,6 +295,11 @@ class AppModelsValidationTest {
         assertFailsWith<RequestValidationException> { validFreelanceClientUpsert.copy(name = "x".repeat(256)) }
         assertFailsWith<RequestValidationException> { validFreelanceClientUpsert.copy(billingCycle = "x".repeat(21)) }
         assertFailsWith<RequestValidationException> { validFreelanceClientUpsert.copy(paymentMethod = "x".repeat(21)) }
+        assertFailsWith<RequestValidationException> {
+            validFreelanceClientUpsert.copy(
+                lightningInvoiceDescriptionTemplate = "x".repeat(501),
+            )
+        }
     }
 
     @Test
@@ -406,5 +413,10 @@ class AppModelsValidationTest {
             CreateFreelanceInvoiceRequest(clientId = "client-1", periodStart = "2026-01-01", periodEnd = "2026-01-31")
 
         assertFailsWith<RequestValidationException> { validCreateFreelanceInvoiceRequest.copy(exchangeRateCurrency = "x".repeat(11)) }
+        assertFailsWith<RequestValidationException> {
+            validCreateFreelanceInvoiceRequest.copy(
+                lightningInvoiceDescription = "x".repeat(129),
+            )
+        }
     }
 }
