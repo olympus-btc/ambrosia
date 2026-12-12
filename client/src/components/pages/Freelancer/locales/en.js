@@ -1,5 +1,6 @@
 import freelanceClientsEn from "../Clients/locales/en";
 import freelanceInvoicesEn from "../Invoices/locales/en";
+import freelanceLightningInvoiceDescriptionEn from "../LightningInvoiceDescription/locales/en";
 import freelanceProjectsEn from "../Projects/locales/en";
 import freelanceReportsEn from "../Reports/locales/en";
 import freelancerSettingsEn from "../Settings/locales/en";
@@ -85,6 +86,7 @@ const freelancerEn = {
   },
   ...freelanceClientsEn,
   ...freelanceInvoicesEn,
+  ...freelanceLightningInvoiceDescriptionEn,
   ...freelanceProjectsEn,
   ...freelanceReportsEn,
   ...freelancerSettingsEn,
