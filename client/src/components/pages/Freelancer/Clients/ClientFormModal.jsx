@@ -18,6 +18,9 @@ import {
 import { useTranslations } from "next-intl";
 
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { useConfigurations } from "@/providers/configurations/configurationsProvider";
+
+import { getConfiguredLightningInvoiceDescription, LightningInvoiceDescriptionEditor } from "../LightningInvoiceDescription";
 
 const BILLING_CYCLES = ["weekly", "biweekly", "monthly"];
 const PAYMENT_METHODS = ["bank", "lightning"];
@@ -33,6 +36,9 @@ export function ClientFormModal({
 }) {
   const clientTranslations = useTranslations("freelanceClients");
   const { selectListboxProps } = useHeroUILabels();
+  const { config: businessConfig } = useConfigurations();
+  const configuredLightningInvoiceDescription = getConfiguredLightningInvoiceDescription(businessConfig);
+  const selectedCurrency = currencies.find((currency) => currency.id === clientForm.currencyId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
   const isSubmittingRef = useRef(false);
@@ -194,6 +200,20 @@ export function ClientFormModal({
                 ))}
               </div>
             </div>
+
+            {clientForm.paymentMethods.includes("lightning") && (
+              <LightningInvoiceDescriptionEditor
+                label={clientTranslations("modal.lightningInvoiceDescriptionLabel")}
+                helpText={clientTranslations("modal.lightningInvoiceDescriptionHelp")}
+                descriptionTemplate={clientForm.lightningInvoiceDescriptionTemplate}
+                fallbackDescriptionTemplate={configuredLightningInvoiceDescription.descriptionTemplate}
+                dateFormat={configuredLightningInvoiceDescription.dateFormat}
+                businessName={businessConfig?.businessName}
+                clientName={clientForm.name}
+                currencyAcronym={selectedCurrency?.acronym}
+                onDescriptionTemplateChange={(descriptionTemplate) => onChange({ lightningInvoiceDescriptionTemplate: descriptionTemplate })}
+              />
+            )}
 
             <ModalFooter className="flex justify-between p-0 my-4">
               <Button
