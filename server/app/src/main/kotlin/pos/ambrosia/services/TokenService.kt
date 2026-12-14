@@ -28,17 +28,17 @@ class TokenService(
 
         fun isBackupConfirmationTokenValid(
             secret: String,
-            token: String,
+            confirmationToken: String,
             operationId: String,
         ): Boolean =
             try {
                 val verifier =
                     JWT
-                        .require(Algorithm.HMAC256(secret))
+                        .require(Algorithm.HMAC256(SecretsCipher.deriveJwtSigningKey(secret)))
                         .withAudience(JWT_AUDIENCE)
                         .withIssuer(JWT_ISSUER)
                         .build()
-                val decodedJWT = verifier.verify(token)
+                val decodedJWT = verifier.verify(confirmationToken)
                 val tokenScope = decodedJWT.getClaim("scope")?.asString()
                 val tokenOperationId = decodedJWT.getClaim("operationId")?.asString()
                 tokenScope == "backup_confirmation" && tokenOperationId == operationId
@@ -51,7 +51,7 @@ class TokenService(
     private val secret = config.property("secret").getString()
     private val issuer = config.property("jwt.issuer").getString()
     private val audience = config.property("jwt.audience").getString()
-    private val algorithm = Algorithm.HMAC256(secret)
+    private val algorithm = Algorithm.HMAC256(SecretsCipher.deriveJwtSigningKey(secret))
     private val fieldEncryptionKey = SecretsCipher.deriveFieldEncryptionKey(secret)
 
     val accessTokenExpirationSeconds: Long =
@@ -129,11 +129,11 @@ class TokenService(
             .sign(algorithm)
 
     fun getUserIdFromBackupProgressToken(
-        token: String,
+        progressToken: String,
         operationId: String,
     ): String? =
         try {
-            val decodedJWT = verifier.verify(token)
+            val decodedJWT = verifier.verify(progressToken)
             val tokenScope = decodedJWT.getClaim("scope")?.asString()
             val tokenOperationId = decodedJWT.getClaim("operationId")?.asString()
             if (tokenScope == "backup_progress" && tokenOperationId == operationId) {
@@ -186,9 +186,9 @@ class TokenService(
         try {
             val decodedJWT = verifier.verify(refreshToken)
             val tokenType = decodedJWT.getClaim("type")?.asString()
-            val isStoredInDb = isRefreshTokenInDatabase(refreshToken)
+            val isStoredInDatabase = isRefreshTokenInDatabase(refreshToken)
 
-            tokenType == "refresh" && !isTokenExpired(decodedJWT.expiresAt) && isStoredInDb
+            tokenType == "refresh" && !isTokenExpired(decodedJWT.expiresAt) && isStoredInDatabase
         } catch (e: JWTVerificationException) {
             false
         }
