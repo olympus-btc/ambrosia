@@ -45,11 +45,8 @@ async function proxyRequest(incomingRequest, routeParams, httpMethod) {
 
   const backendFetchOptions = { method: httpMethod, headers: buildBackendRequestHeaders(incomingRequest) };
 
-  if (httpMethod === "POST") {
-    backendFetchOptions.body = incomingRequest.body;
-    backendFetchOptions.duplex = "half";
-  } else if (httpMethod === "PUT" || httpMethod === "PATCH" || httpMethod === "DELETE") {
-    backendFetchOptions.body = await incomingRequest.text();
+  if (httpMethod === "POST" || httpMethod === "PUT" || httpMethod === "DELETE") {
+    backendFetchOptions.body = await incomingRequest.arrayBuffer();
   }
 
   try {
