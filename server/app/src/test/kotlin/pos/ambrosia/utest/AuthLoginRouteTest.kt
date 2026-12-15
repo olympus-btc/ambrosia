@@ -21,6 +21,7 @@ import pos.ambrosia.utils.testEnvironmentWithSecret
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 
 class AuthLoginRouteTest {
     private lateinit var databaseFile: File
@@ -78,5 +79,29 @@ class AuthLoginRouteTest {
                 }
 
             assertEquals(HttpStatusCode.OK, sixDigitPinLoginResponse.status)
+        }
+
+    @Test
+    fun `login accepts a pin hashed under the legacy scheme and persists the rehash under the current scheme`() =
+        testApplication {
+            installAdminAuth()
+            val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+            grantPermission("Cashier", "products_read")
+            val userId = ExposedTestDb.seedUserWithLegacySchemePin("legacy-scheme-user", "1234", testEnv, roleId)
+            val legacySchemeStoredPin = ExposedTestDb.readStoredPin(userId)
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureAuth()
+            }
+
+            val legacySchemeLoginResponse =
+                client.post("/auth/login") {
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody("""{"name":"legacy-scheme-user","pin":"1234"}""")
+                }
+
+            assertEquals(HttpStatusCode.OK, legacySchemeLoginResponse.status)
+            assertNotEquals(legacySchemeStoredPin, ExposedTestDb.readStoredPin(userId))
         }
 }

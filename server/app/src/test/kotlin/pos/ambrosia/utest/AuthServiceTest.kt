@@ -12,13 +12,14 @@ import pos.ambrosia.utils.testJwtConfig
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class AuthServiceTest {
     private val environment = applicationEnvironment { config = testJwtConfig() }
     private val usersService = UsersService(environment)
-    private val service = AuthService(environment)
+    private val authService = AuthService(environment)
     private lateinit var databaseFile: File
 
     @Before
@@ -36,7 +37,7 @@ class AuthServiceTest {
         val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
         ExposedTestDb.seedUserWithPin("legacy-user", "1234", environment, roleId)
 
-        val authenticated = service.authenticateUser("legacy-user", "1234".toCharArray())
+        val authenticated = authService.authenticateUser("legacy-user", "1234".toCharArray())
 
         assertNotNull(authenticated)
         assertEquals("legacy-user", authenticated.name)
@@ -48,7 +49,7 @@ class AuthServiceTest {
         val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
         ExposedTestDb.seedUserWithPin("current-user", "123456", environment, roleId)
 
-        val authenticated = service.authenticateUser("current-user", "123456".toCharArray())
+        val authenticated = authService.authenticateUser("current-user", "123456".toCharArray())
 
         assertNotNull(authenticated)
         assertEquals("current-user", authenticated.name)
@@ -59,7 +60,7 @@ class AuthServiceTest {
         val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
         ExposedTestDb.seedUserWithPin("legacy-user", "1234", environment, roleId)
 
-        assertNull(service.authenticateUser("legacy-user", "4321".toCharArray()))
+        assertNull(authService.authenticateUser("legacy-user", "4321".toCharArray()))
     }
 
     @Test
@@ -67,14 +68,39 @@ class AuthServiceTest {
         val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
         ExposedTestDb.seedUserWithPin("legacy-user", "1234", environment, roleId)
 
-        assertNull(service.authenticateUser("legacy-user", "123456".toCharArray()))
+        assertNull(authService.authenticateUser("legacy-user", "123456".toCharArray()))
+    }
+
+    @Test
+    fun `authenticateUser accepts a pin hashed under the legacy scheme and persists the rehash under the current scheme`() {
+        val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+        val userId = ExposedTestDb.seedUserWithLegacySchemePin("legacy-scheme-user", "1234", environment, roleId)
+        val legacySchemeStoredPin = ExposedTestDb.readStoredPin(userId)
+
+        val authenticated = authService.authenticateUser("legacy-scheme-user", "1234".toCharArray())
+
+        assertNotNull(authenticated)
+        assertNotEquals(legacySchemeStoredPin, ExposedTestDb.readStoredPin(userId))
+    }
+
+    @Test
+    fun `authenticateUser does not rehash again once a legacy-scheme pin has already been migrated`() {
+        val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+        val userId = ExposedTestDb.seedUserWithLegacySchemePin("legacy-scheme-user", "1234", environment, roleId)
+
+        authService.authenticateUser("legacy-scheme-user", "1234".toCharArray())
+        val rehashedStoredPin = ExposedTestDb.readStoredPin(userId)
+        val reauthenticated = authService.authenticateUser("legacy-scheme-user", "1234".toCharArray())
+
+        assertNotNull(reauthenticated)
+        assertEquals(rehashedStoredPin, ExposedTestDb.readStoredPin(userId))
     }
 
     @Test
     fun `authenticateUser rejects an unknown user`() {
         ExposedTestDb.seedRole("Cashier", isAdmin = false)
 
-        assertNull(service.authenticateUser("does-not-exist", "123456".toCharArray()))
+        assertNull(authService.authenticateUser("does-not-exist", "123456".toCharArray()))
     }
 
     @Test
@@ -85,7 +111,7 @@ class AuthServiceTest {
                 User(name = "cashier-user", pin = "123456", role = roleId, email = "cashier@example.com", phone = "+1-555-0100"),
             )
 
-            val authenticatedUser = service.authenticateUser("cashier-user", "123456".toCharArray())
+            val authenticatedUser = authService.authenticateUser("cashier-user", "123456".toCharArray())
 
             assertNotNull(authenticatedUser)
             assertEquals("cashier@example.com", authenticatedUser.email)
@@ -99,7 +125,7 @@ class AuthServiceTest {
             val roleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
             usersService.addUser(User(name = "cashier-user", pin = "123456", role = roleId))
 
-            val authenticatedUser = service.authenticateUser("cashier-user", "123456".toCharArray())
+            val authenticatedUser = authService.authenticateUser("cashier-user", "123456".toCharArray())
 
             assertNotNull(authenticatedUser)
             assertNull(authenticatedUser.email)
