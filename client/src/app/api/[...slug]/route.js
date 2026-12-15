@@ -13,15 +13,15 @@ function buildBackendRequestHeaders(incomingRequest) {
 }
 
 async function buildProxyResponse(backendResponse) {
-  const proxyResponseHeaders = {};
+  const proxyResponseHeaders = new Headers();
 
   const setCookieHeaders = backendResponse.headers.getSetCookie?.() || [];
   if (setCookieHeaders.length > 0) {
-    proxyResponseHeaders["Set-Cookie"] = setCookieHeaders;
+    setCookieHeaders.forEach((setCookieHeader) => proxyResponseHeaders.append("Set-Cookie", setCookieHeader));
   } else {
     const setCookieHeader = backendResponse.headers.get("set-cookie");
     if (setCookieHeader) {
-      proxyResponseHeaders["Set-Cookie"] = setCookieHeader;
+      proxyResponseHeaders.append("Set-Cookie", setCookieHeader);
     }
   }
 
