@@ -13,7 +13,7 @@ x-logging: &container-log-rotation
 services:
   phoenixd:
     <<: *container-hardening
-    image: acinq/phoenixd:0.9.1
+    image: acinq/phoenixd:0.9.3
     container_name: phoenixd
     restart: unless-stopped
     command: ["--mempool-space-url", "https://mempool.space"]
