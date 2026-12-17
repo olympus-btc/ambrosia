@@ -1,11 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
+import { copyToClipboard } from "@/components/shared/Wallet/utils/copyToClipboard";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 
 import { InvoiceDetailModal } from "../InvoiceDetailModal";
 
 jest.mock("@/utils/printHtmlDocument", () => ({
   printHtmlDocument: jest.fn(),
+}));
+
+jest.mock("@/components/shared/Wallet/utils/copyToClipboard", () => ({
+  copyToClipboard: jest.fn(),
 }));
 
 jest.mock("@providers/configurations/configurationsProvider", () => ({
@@ -23,8 +28,8 @@ jest.mock("next-intl", () => ({
 
 jest.mock("@heroui/react", () => ({
   Chip: ({ children: chipLabel }) => <span>{chipLabel}</span>,
-  Button: ({ children, isDisabled, onPress }) => (
-    <button type="button" disabled={isDisabled} onClick={onPress}>{children}</button>
+  Button: ({ children, isDisabled, onClick, onPress }) => (
+    <button type="button" disabled={isDisabled} onClick={onPress ?? onClick}>{children}</button>
   ),
   Modal: ({ children, isOpen }) => (isOpen ? <div role="dialog">{children}</div> : null),
   ModalBody: ({ children }) => <div>{children}</div>,
@@ -89,6 +94,34 @@ describe("InvoiceDetailModal", () => {
     expect(printHtmlDocument).toHaveBeenCalledWith(expect.objectContaining({
       htmlContent: expect.stringContaining("Development"),
     }));
+  });
+
+  it("copies the complete Lightning invoice from the detail modal", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={lightningInvoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "copyButton" }));
+
+    expect(copyToClipboard).toHaveBeenCalledWith("lnbc1invoice", expect.any(Function));
+  });
+
+  it("does not offer to copy a Lightning invoice for bank payments", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={invoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "copyButton" })).not.toBeInTheDocument();
   });
 
   it("shows when an active Lightning invoice expires", () => {

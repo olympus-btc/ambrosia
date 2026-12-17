@@ -17,6 +17,23 @@ const freelancerSettingsEn = {
       errorTitle: "Error",
       errorDescription: "The Lightning invoice payment term could not be saved.",
     },
+    cardLightningInvoiceDescription: {
+      title: "Lightning invoice description",
+      description: "Text your clients see in their wallet when they pay a Lightning invoice. You can use a different one for each client.",
+      label: "Description format",
+      dateFormatLabel: "Date format",
+      dateFormats: {
+        DAY_MONTH_YEAR: "DD/MM/YYYY",
+        MONTH_DAY_YEAR: "MM/DD/YYYY",
+        YEAR_MONTH_DAY: "YYYY-MM-DD",
+      },
+      restoreButton: "Restore original",
+      saveButton: "Save",
+      successTitle: "Description updated",
+      successDescription: "The Lightning invoice description was saved successfully.",
+      errorTitle: "Error",
+      errorDescription: "The Lightning invoice description could not be saved.",
+    },
     cardInfo: {
       title: "Business information",
       name: "Name",

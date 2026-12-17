@@ -2,6 +2,7 @@ package pos.ambrosia.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import pos.ambrosia.utils.LightningInvoiceDescription
 import pos.ambrosia.utils.LightningInvoiceExpiry
 import pos.ambrosia.utils.requireMaxLength
 import java.time.Instant
@@ -735,6 +736,8 @@ data class Config(
     val priceStep: Double = 0.01,
     val dailySessionResetHour: Int = 6,
     val lightningInvoiceExpiryDays: Int = LightningInvoiceExpiry.DEFAULT_DAYS,
+    val lightningInvoiceDescriptionTemplate: String = LightningInvoiceDescription.DEFAULT_TEMPLATE,
+    val lightningInvoiceDescriptionDateFormat: TicketDateFormat = TicketDateFormat.DAY_MONTH_YEAR,
 ) {
     init {
         requireMaxLength(businessType, 20, "businessType")
@@ -747,6 +750,11 @@ data class Config(
         requireMaxLength(businessLogoUrl, 2048, "businessLogoUrl")
         requireMaxLength(timezone, 50, "timezone")
         requireMaxLength(tipPercentages, 50, "tipPercentages")
+        requireMaxLength(
+            lightningInvoiceDescriptionTemplate,
+            LightningInvoiceDescription.MAX_TEMPLATE_LENGTH,
+            "lightningInvoiceDescriptionTemplate",
+        )
     }
 }
 
@@ -767,6 +775,7 @@ data class FreelanceClient(
     val paymentMethod: String,
     val paymentMethods: List<String> = listOf(paymentMethod),
     val payoutAccountId: String? = null,
+    val lightningInvoiceDescriptionTemplate: String? = null,
     val isDeleted: Boolean = false,
     val createdAt: String,
 ) {
@@ -774,6 +783,11 @@ data class FreelanceClient(
         requireMaxLength(name, 255, "name")
         requireMaxLength(billingCycle, 20, "billingCycle")
         requireMaxLength(paymentMethod, 20, "paymentMethod")
+        requireMaxLength(
+            lightningInvoiceDescriptionTemplate,
+            LightningInvoiceDescription.MAX_TEMPLATE_LENGTH,
+            "lightningInvoiceDescriptionTemplate",
+        )
     }
 }
 
@@ -786,11 +800,17 @@ data class FreelanceClientUpsert(
     val paymentMethod: String? = null,
     val paymentMethods: List<String> = emptyList(),
     val payoutAccountId: String? = null,
+    val lightningInvoiceDescriptionTemplate: String? = null,
 ) {
     init {
         requireMaxLength(name, 255, "name")
         requireMaxLength(billingCycle, 20, "billingCycle")
         requireMaxLength(paymentMethod, 20, "paymentMethod")
+        requireMaxLength(
+            lightningInvoiceDescriptionTemplate,
+            LightningInvoiceDescription.MAX_TEMPLATE_LENGTH,
+            "lightningInvoiceDescriptionTemplate",
+        )
     }
 }
 
@@ -907,9 +927,11 @@ data class CreateFreelanceInvoiceRequest(
     val exchangeRate: Double? = null,
     val exchangeRateCurrency: String? = null,
     val lightningInvoiceExpiryDays: Int? = null,
+    val lightningInvoiceDescription: String? = null,
 ) {
     init {
         requireMaxLength(exchangeRateCurrency, 10, "exchangeRateCurrency")
+        requireMaxLength(lightningInvoiceDescription, LightningInvoiceDescription.MAX_DESCRIPTION_LENGTH, "lightningInvoiceDescription")
     }
 }
 
@@ -941,6 +963,7 @@ data class FreelanceInvoicePreviewResponse(
     val totalCents: Int,
     val payoutSnapshot: String? = null,
     val paymentMethod: String,
+    val lightningInvoiceDescription: String? = null,
     val lineItems: List<FreelanceInvoicePreviewLineItemResponse> = emptyList(),
 )
 

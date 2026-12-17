@@ -17,6 +17,7 @@ const documentTranslations = {
   bankDetails: "Bank transfer details",
   lightningDetails: "Lightning invoice",
   lightningValidUntil: "Valid until",
+  lightningCopyHint: "Triple-click the box to copy",
   accountHolder: "Account holder",
   bankName: "Bank",
   accountNumber: "Account number",
@@ -43,7 +44,19 @@ const lineItem = {
   amountCents: 15000,
 };
 
+const canvasContext = { scale: jest.fn(), fillText: jest.fn() };
+
 describe("buildFreelanceInvoiceHtmlDocument", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvasContext);
+    jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,invoice");
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("renders issuer, invoice summary, line items, and bank payout instructions", () => {
     const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
       businessConfig,
@@ -100,8 +113,30 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
     expect(invoiceHtmlDocument).toContain("No line items");
     expect(invoiceHtmlDocument).toContain('aria-label="Lightning invoice QR code"');
     expect(invoiceHtmlDocument).toContain("viewBox=");
-    expect(invoiceHtmlDocument).toContain("overflow-wrap:anywhere");
-    expect(invoiceHtmlDocument).toContain("word-break:break-word");
+  });
+
+  it("shows the Lightning invoice as an image covered by a single line of selectable text", () => {
+    const longLightningInvoice = `lnbc1${"q".repeat(395)}`;
+    const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
+      businessConfig,
+      documentTranslations,
+      invoice: {
+        invoiceNumber: "2026-0005",
+        paymentMethod: "lightning",
+        bolt11: longLightningInvoice,
+        lineItems: [],
+      },
+    });
+    const parsedInvoiceDocument = new DOMParser().parseFromString(invoiceHtmlDocument, "text/html");
+    const selectableTexts = [...parsedInvoiceDocument.querySelectorAll("svg text")];
+    const drawnInvoice = canvasContext.fillText.mock.calls.map(([character]) => character).join("");
+
+    expect(selectableTexts).toHaveLength(1);
+    expect(selectableTexts[0].textContent).toBe(longLightningInvoice);
+    expect(parsedInvoiceDocument.querySelector("svg image").getAttribute("href")).toBe("data:image/png;base64,invoice");
+    expect(drawnInvoice).toBe(longLightningInvoice);
+    expect(invoiceHtmlDocument.split(longLightningInvoice)).toHaveLength(2);
+    expect(invoiceHtmlDocument).toContain("Triple-click the box to copy");
   });
 
   it("renders the Lightning invoice expiry date when it is known", () => {
