@@ -87,6 +87,10 @@ fun Route.config(configService: ConfigService) {
                 call.respond(HttpStatusCode.BadRequest, "Invalid lightning invoice expiry days")
                 return@put
             }
+            if (config.lightningInvoiceDescriptionTemplate.isBlank()) {
+                call.respond(HttpStatusCode.BadRequest, "Invalid lightning invoice description template")
+                return@put
+            }
             val isUpdated = configService.updateConfig(config)
             if (!isUpdated) {
                 call.respond(HttpStatusCode.NotFound, "Failed to update config")
