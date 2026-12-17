@@ -87,6 +87,8 @@ describe("EditUsersModal", () => {
     expect(screen.getByDisplayValue("Jane Doe")).toBeInTheDocument();
     expect(screen.getByDisplayValue("0987654321")).toBeInTheDocument();
     expect(screen.getByLabelText("users.modal.userPinLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("users.modal.userPinConfirmLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("users.modal.authorizationPinLabel")).toBeInTheDocument();
   });
 
   it("closes and resets data on cancel", () => {
@@ -116,6 +118,9 @@ describe("EditUsersModal", () => {
 
     renderModal({ setData, setEditUsersShowModal, updateUser });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     fireEvent.click(screen.getByText("users.modal.editButton"));
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(baseData));
@@ -142,6 +147,9 @@ describe("EditUsersModal", () => {
 
     renderModal({ setData, setEditUsersShowModal, updateUser });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     fireEvent.click(screen.getByText("users.modal.editButton"));
 
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(baseData));
@@ -163,6 +171,9 @@ describe("EditUsersModal", () => {
 
     renderModal({ setData, setEditUsersShowModal, updateUser });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     const submitButton = screen.getByText("users.modal.editButton");
     fireEvent.click(submitButton);
     fireEvent.click(submitButton);
@@ -247,8 +258,49 @@ describe("EditUsersModal", () => {
 
   it("submit button is enabled when role is selected", () => {
     renderModal();
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
 
     expect(screen.getByText("users.modal.editButton").closest("button")).not.toBeDisabled();
+  });
+
+  it("blocks a PIN update when the confirmation does not match", () => {
+    const updateUser = jest.fn();
+    renderModal({ updateUser });
+
+    const confirmationInput = screen.getByLabelText("users.modal.userPinConfirmLabel");
+    fireEvent.change(confirmationInput, { target: { value: "123456" } });
+
+    expect(screen.getByText("users.modal.userPinMismatchError")).toBeInTheDocument();
+    expect(screen.getByText("users.modal.editButton").closest("button")).toBeDisabled();
+
+    fireEvent.submit(confirmationInput.closest("form"));
+
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it("allows saving other changes when the PIN is left blank", async () => {
+    const updateUser = jest.fn(() => Promise.resolve());
+    renderModal({ data: { ...baseData, userPin: "" }, updateUser });
+
+    expect(screen.queryByLabelText("users.modal.userPinConfirmLabel")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("users.modal.editButton"));
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ ...baseData, userPin: "" }));
+  });
+
+  it("clears PIN confirmation when the edit modal is closed", () => {
+    const setData = jest.fn();
+    const setEditUsersShowModal = jest.fn();
+    renderModal({ setData, setEditUsersShowModal });
+
+    const confirmationInput = screen.getByLabelText("users.modal.userPinConfirmLabel");
+    fireEvent.change(confirmationInput, { target: { value: baseData.userPin } });
+    fireEvent.click(screen.getByText("users.modal.cancelButton"));
+
+    expect(confirmationInput).toHaveValue("");
+    expect(setEditUsersShowModal).toHaveBeenCalledWith(false);
   });
 
   it("resets role to empty when no roles are available", () => {

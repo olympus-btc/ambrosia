@@ -87,6 +87,8 @@ describe("AddUsersModal", () => {
     expect(screen.getByLabelText("users.modal.userEmailLabel")).toBeInTheDocument();
     expect(screen.getByLabelText("users.modal.userPhoneLabel")).toBeInTheDocument();
     expect(screen.getByLabelText("users.modal.userPinLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("users.modal.userPinConfirmLabel")).toBeInTheDocument();
+    expect(screen.getByLabelText("users.modal.authorizationPinLabel")).toBeInTheDocument();
   });
 
   it("normalizes phone and pin to digits on change", () => {
@@ -156,6 +158,9 @@ describe("AddUsersModal", () => {
       setAddUsersShowModal,
     });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     fireEvent.click(screen.getByText("users.modal.submitButton"));
 
     await waitFor(() => expect(addUser).toHaveBeenCalledWith(baseData));
@@ -185,6 +190,9 @@ describe("AddUsersModal", () => {
       setAddUsersShowModal,
     });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     fireEvent.click(screen.getByText("users.modal.submitButton"));
 
     await waitFor(() => expect(addUser).toHaveBeenCalledWith(baseData));
@@ -208,6 +216,9 @@ describe("AddUsersModal", () => {
       setAddUsersShowModal,
     });
 
+    fireEvent.change(screen.getByLabelText("users.modal.userPinConfirmLabel"), {
+      target: { value: baseData.userPin },
+    });
     const submitButton = screen.getByText("users.modal.submitButton");
     fireEvent.click(submitButton);
     fireEvent.click(submitButton);
@@ -227,6 +238,23 @@ describe("AddUsersModal", () => {
     expect(screen.getByLabelText("users.modal.userNameLabel")).toHaveAttribute("required");
     expect(screen.getByLabelText("users.modal.userPinLabel")).toHaveAttribute("required");
     expect(screen.getByLabelText("users.modal.userPinLabel")).toHaveAttribute("minlength", "6");
+    expect(screen.getByLabelText("users.modal.userPinConfirmLabel")).toHaveAttribute("required");
+    expect(screen.getByLabelText("users.modal.userPinConfirmLabel")).toHaveAttribute("maxlength", "6");
+  });
+
+  it("shows a mismatch error and blocks user creation when PIN confirmation differs", () => {
+    const addUser = jest.fn();
+    renderModal({ addUser });
+
+    const confirmationInput = screen.getByLabelText("users.modal.userPinConfirmLabel");
+    fireEvent.change(confirmationInput, { target: { value: "654321" } });
+
+    expect(screen.getByText("users.modal.userPinMismatchError")).toBeInTheDocument();
+    expect(screen.getByText("users.modal.submitButton").closest("button")).toBeDisabled();
+
+    fireEvent.submit(confirmationInput.closest("form"));
+
+    expect(addUser).not.toHaveBeenCalled();
   });
 
   it("toggles pin visibility and closes on cancel", () => {
@@ -242,7 +270,10 @@ describe("AddUsersModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide PIN" }));
     expect(pinInput).toHaveAttribute("type", "password");
 
+    const confirmationInput = screen.getByLabelText("users.modal.userPinConfirmLabel");
+    fireEvent.change(confirmationInput, { target: { value: baseData.userPin } });
     fireEvent.click(screen.getByText("users.modal.cancelButton"));
     expect(setAddUsersShowModal).toHaveBeenCalledWith(false);
+    expect(confirmationInput).toHaveValue("");
   });
 });
