@@ -191,8 +191,8 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
                 />
               </div>
 
-              <div className="rounded-lg border border-gray-200 overflow-hidden">
-                <div className="grid grid-cols-[1fr_92px_104px_104px] gap-2 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-600">
+              <div className="shrink-0 rounded-lg border border-gray-200 overflow-x-auto">
+                <div className="grid min-w-[480px] grid-cols-[1fr_92px_104px_104px] gap-2 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-600">
                   <span>{invoiceTranslations("lineItem")}</span>
                   <span>{invoiceTranslations("duration")}</span>
                   <span>{invoiceTranslations("rate")}</span>
@@ -202,7 +202,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
                   {(invoice?.lineItems ?? []).map((lineItem) => (
                     <div
                       key={lineItem.id}
-                      className="grid grid-cols-[1fr_92px_104px_104px] gap-2 px-3 py-2 text-sm"
+                      className="grid min-w-[480px] grid-cols-[1fr_92px_104px_104px] gap-2 px-3 py-2 text-sm"
                     >
                       <span className="min-w-0 truncate">
                         {lineItem.projectName} / {lineItem.taskName}
