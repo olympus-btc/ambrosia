@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
 
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockAddToast = jest.fn();
@@ -215,6 +215,21 @@ describe("OpenTurnForm", () => {
 
       resolveShift(1);
       await screen.findByText("openShiftButton");
+    });
+  });
+
+  describe("validation", () => {
+    it("shows the translated required message when the opening cash is empty", async () => {
+      const user = userEvent.setup();
+      render(<OpenTurnForm />);
+      const openingCashInput = screen.getByLabelText("initialAmount");
+
+      await user.clear(openingCashInput);
+      act(() => {
+        openingCashInput.checkValidity();
+      });
+
+      expect(screen.getByText("initialAmountRequired")).toBeInTheDocument();
     });
   });
 });

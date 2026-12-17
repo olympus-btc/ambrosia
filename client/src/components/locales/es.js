@@ -122,6 +122,7 @@ const componentsEs = {
     requiredOpenShiftMessage: "Para continuar, abre un turno registrando el efectivo inicial en caja.",
     initialAmount: "Cantidad inicial en caja",
     initialAmountLabel: "Efectivo al abrir turno",
+    initialAmountRequired: "Ingresa el efectivo con el que abres el turno.",
     openingShift: "Abriendo Turno",
     openShiftButton: "Abrir Turno",
     invalidAmount: "Debes ingresar una cantidad válida para abrir el turno",

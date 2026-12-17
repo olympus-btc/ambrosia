@@ -4,6 +4,7 @@ import { Autocomplete, AutocompleteItem, Input } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 
 import { useTaskSelector } from "./hooks/useTaskSelector";
 
@@ -45,8 +46,10 @@ export function TaskSelector({ tasks, taskName, selectedTaskId, onTaskChange, ca
       listboxProps={autocompleteListboxProps}
       isDisabled={isDisabled}
       description={buildTaskDescription({ timesheetTranslations, isDisabled, willCreateTask, typedTaskName })}
-      isInvalid={isUnknownTask}
-      errorMessage={isUnknownTask ? timesheetTranslations("modal.unknownTask") : undefined}
+      isInvalid={isUnknownTask || undefined}
+      errorMessage={isUnknownTask
+        ? timesheetTranslations("modal.unknownTask")
+        : buildRequiredFieldErrorMessage(timesheetTranslations("modal.taskRequired"))}
       inputValue={taskName}
       selectedKey={selectedTaskId || null}
       onInputChange={handleInputChange}

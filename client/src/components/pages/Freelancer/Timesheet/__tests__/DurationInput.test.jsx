@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { DurationInput } from "../DurationInput";
 
@@ -96,5 +96,15 @@ describe("DurationInput", () => {
 
     expect(durationInput).toHaveValue("0:30");
     expect(onDurationChange).toHaveBeenLastCalledWith(30);
+  });
+
+  it("shows the translated required message when the duration is empty", () => {
+    const { durationInput } = renderDurationInput();
+
+    act(() => {
+      durationInput.checkValidity();
+    });
+
+    expect(screen.getByText("modal.durationRequired")).toBeInTheDocument();
   });
 });

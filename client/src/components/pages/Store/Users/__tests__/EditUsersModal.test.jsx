@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { I18nProvider } from "@/i18n/I18nProvider";
 
@@ -269,5 +269,15 @@ describe("EditUsersModal", () => {
       currentUserPin: "",
     });
     expect(setEditUsersShowModal).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the translated required message when no role is selected", () => {
+    const { baseElement } = renderModal({ roles: [], data: { ...baseData, userRole: "" } });
+
+    act(() => {
+      baseElement.querySelector("select").checkValidity();
+    });
+
+    expect(screen.getByText("users.modal.userRoleRequired")).toBeInTheDocument();
   });
 });
