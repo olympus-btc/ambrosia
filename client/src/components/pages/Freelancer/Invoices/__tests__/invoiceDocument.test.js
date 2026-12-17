@@ -177,6 +177,38 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
     expect(invoiceHtmlDocument).not.toContain("Valid until");
   });
 
+  it("shows the payment instead of the payment instructions when the invoice is paid", () => {
+    ["bank", "lightning"].forEach((paymentMethod) => {
+      const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
+        businessConfig,
+        documentTranslations: {
+          ...documentTranslations,
+          paid: "Paid",
+          paidWith: "Paid with",
+          paidAt: "Payment date",
+          paymentReference: "Reference",
+        },
+        paidWithMethodLabel: "Cash",
+        invoice: {
+          invoiceNumber: "2026-0006",
+          status: "paid",
+          paymentMethod,
+          bolt11: "lnbc1invoice",
+          payoutSnapshot: JSON.stringify({ clabe: "012345678901234567" }),
+          payment: { paymentMethodName: "Cash", transactionId: "<receipt-7>", paidAt: "2026-12-17T10:30:00" },
+          lineItems: [],
+        },
+      });
+
+      expect(invoiceHtmlDocument).toContain("Paid with");
+      expect(invoiceHtmlDocument).toContain("Cash");
+      expect(invoiceHtmlDocument).toContain("&lt;receipt-7&gt;");
+      expect(invoiceHtmlDocument).not.toContain("lnbc1invoice");
+      expect(invoiceHtmlDocument).not.toContain("012345678901234567");
+      expect(invoiceHtmlDocument).not.toContain("<svg");
+    });
+  });
+
   it("escapes unsafe text values", () => {
     const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
       businessConfig: { businessName: "<script>alert('issuer')</script>" },
