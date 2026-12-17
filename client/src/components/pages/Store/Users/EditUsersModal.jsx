@@ -13,10 +13,17 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
   const userTranslations = useTranslations();
   const { selectListboxProps } = useHeroUILabels();
   const [showPin, setShowPin] = useState(false);
+  const [userPinConfirmation, setUserPinConfirmation] = useState("");
   const [showCurrentUserPin, setShowCurrentUserPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
+  const newUserPin = data.userPin ?? "";
+  const hasPinChange = newUserPin.length > 0;
+  const isPinChangeValid = !hasPinChange || (/^\d{6}$/.test(newUserPin) && userPinConfirmation === newUserPin);
+  const hasUserPinMismatch = hasPinChange && userPinConfirmation.length > 0 && userPinConfirmation !== newUserPin;
+
   const handleOnCloseModal = () => {
+    setUserPinConfirmation("");
     setData({
       userId: "",
       userName: "",
@@ -33,7 +40,7 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
   const handleSubmitEditUser = async (event) => {
     event.preventDefault();
 
-    if (isSubmittingRef.current) {
+    if (isSubmittingRef.current || !isPinChangeValid) {
       return;
     }
 
@@ -59,6 +66,7 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
       userRole: "Vendedor",
       currentUserPin: "",
     });
+    setUserPinConfirmation("");
     setEditUsersShowModal(false);
   };
 
@@ -122,6 +130,9 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
               value={data.userPin ?? ""}
               onChange={(event) => {
                 const onlyNumbers = event.target.value.replace(/\D/g, "");
+                if (!onlyNumbers) {
+                  setUserPinConfirmation("");
+                }
                 onChange({ ...data, userPin: onlyNumbers });
               }}
               endContent={
@@ -137,6 +148,23 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
                 )
               }
             />
+            {hasPinChange && (
+              <Input
+                label={userTranslations("users.modal.userPinConfirmLabel")}
+                type="password"
+                placeholder={userTranslations("users.modal.userPinConfirmPlaceholder")}
+                isRequired
+                minLength={6}
+                maxLength={6}
+                isInvalid={hasUserPinMismatch}
+                errorMessage={hasUserPinMismatch ? userTranslations("users.modal.userPinMismatchError") : undefined}
+                value={userPinConfirmation}
+                onChange={(event) => {
+                  const onlyNumbers = event.target.value.replace(/\D/g, "");
+                  setUserPinConfirmation(onlyNumbers);
+                }}
+              />
+            )}
             <Select
               listboxProps={selectListboxProps}
               label={userTranslations("users.modal.userRoleLabel")}
@@ -152,13 +180,13 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
               ))}
             </Select>
             <Input
-              label={userTranslations("users.modal.currentUserPinLabel")}
+              label={userTranslations("users.modal.authorizationPinLabel")}
               type={showCurrentUserPin ? "text" : "password"}
-              placeholder={userTranslations("users.modal.currentUserPinPlaceholder")}
+              placeholder={userTranslations("users.modal.authorizationPinPlaceholder")}
               isRequired
               minLength={4}
               maxLength={6}
-              errorMessage={userTranslations("users.modal.currentUserPinError")}
+              errorMessage={userTranslations("users.modal.authorizationPinError")}
               value={data.currentUserPin ?? ""}
               onChange={(event) => {
                 const onlyNumbers = event.target.value.replace(/\D/g, "");
@@ -191,7 +219,7 @@ export function EditUsersModal({ data, setData, roles, onChange, editUsersShowMo
                 color="primary"
                 className="bg-green-800"
                 type="submit"
-                isDisabled={!data.userRole || !data.currentUserPin || isSubmitting}
+                isDisabled={!data.userRole || !data.currentUserPin || !isPinChangeValid || isSubmitting}
                 isLoading={isSubmitting}
               >
                 {userTranslations("users.modal.editButton")}

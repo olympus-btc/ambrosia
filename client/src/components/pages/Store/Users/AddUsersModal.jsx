@@ -13,14 +13,24 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
   const userTranslations = useTranslations();
   const { selectListboxProps } = useHeroUILabels();
   const [showPin, setShowPin] = useState(false);
+  const [userPinConfirmation, setUserPinConfirmation] = useState("");
   const [showCurrentUserPin, setShowCurrentUserPin] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
+  const isUserPinConfirmed = data.userPin?.length === 6 && userPinConfirmation === data.userPin;
+  const hasUserPinMismatch = userPinConfirmation.length > 0 && userPinConfirmation !== data.userPin;
+
+  const handleAddModalOpenChange = (isModalOpen) => {
+    if (!isModalOpen) {
+      setUserPinConfirmation("");
+    }
+    setAddUsersShowModal(isModalOpen);
+  };
 
   const handleSubmitAddUser = async (event) => {
     event.preventDefault();
 
-    if (isSubmittingRef.current) {
+    if (isSubmittingRef.current || !isUserPinConfirmed) {
       return;
     }
 
@@ -45,13 +55,13 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
       userRole: "Vendedor",
       currentUserPin: "",
     });
-    setAddUsersShowModal(false);
+    handleAddModalOpenChange(false);
   };
 
   return (
     <Modal
       isOpen={addUsersShowModal}
-      onOpenChange={setAddUsersShowModal}
+      onOpenChange={handleAddModalOpenChange}
       placement="center"
       backdrop="blur"
       shouldBlockScroll={false}
@@ -124,6 +134,21 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
                 )
               }
             />
+            <Input
+              label={userTranslations("users.modal.userPinConfirmLabel")}
+              type="password"
+              placeholder={userTranslations("users.modal.userPinConfirmPlaceholder")}
+              isRequired
+              minLength={6}
+              maxLength={6}
+              isInvalid={hasUserPinMismatch}
+              errorMessage={hasUserPinMismatch ? userTranslations("users.modal.userPinMismatchError") : undefined}
+              value={userPinConfirmation}
+              onChange={(event) => {
+                const onlyNumbers = event.target.value.replace(/\D/g, "");
+                setUserPinConfirmation(onlyNumbers);
+              }}
+            />
             <Select
               listboxProps={selectListboxProps}
               label={userTranslations("users.modal.userRoleLabel")}
@@ -139,13 +164,13 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
               ))}
             </Select>
             <Input
-              label={userTranslations("users.modal.currentUserPinLabel")}
+              label={userTranslations("users.modal.authorizationPinLabel")}
               type={showCurrentUserPin ? "text" : "password"}
-              placeholder={userTranslations("users.modal.currentUserPinPlaceholder")}
+              placeholder={userTranslations("users.modal.authorizationPinPlaceholder")}
               isRequired
               minLength={4}
               maxLength={6}
-              errorMessage={userTranslations("users.modal.currentUserPinError")}
+              errorMessage={userTranslations("users.modal.authorizationPinError")}
               value={data.currentUserPin ?? ""}
               onChange={(event) => {
                 const onlyNumbers = event.target.value.replace(/\D/g, "");
@@ -169,7 +194,7 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
                 variant="bordered"
                 type="button"
                 className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                onPress={() => setAddUsersShowModal(false)}
+                onPress={() => handleAddModalOpenChange(false)}
               >
                 {userTranslations("users.modal.cancelButton")}
               </Button>
@@ -177,7 +202,7 @@ export function AddUsersModal({ data, setData, roles, onChange, addUsersShowModa
                 color="primary"
                 className="bg-green-800"
                 type="submit"
-                isDisabled={!data.userRole || !data.currentUserPin || isSubmitting}
+                isDisabled={!data.userRole || !data.currentUserPin || !isUserPinConfirmed || isSubmitting}
                 isLoading={isSubmitting}
               >
                 {userTranslations("users.modal.submitButton")}
