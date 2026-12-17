@@ -36,6 +36,11 @@ function startCustomerReceiptPrint(printCustomerReceipt, customerReceipt) {
   });
 }
 
+function refreshShiftMetricsInBackground(refreshShiftTickets) {
+  if (!refreshShiftTickets) return;
+  Promise.resolve().then(refreshShiftTickets).catch(() => {});
+}
+
 function buildInvoiceDescription(cartItems = []) {
   if (!Array.isArray(cartItems) || cartItems.length === 0) return "";
 
@@ -190,7 +195,7 @@ export function buildHandlePay({
         ticketId: storeCheckoutResult.ticketId,
         paymentMethodName: paymentMethodData?.name || "",
       });
-      await refreshShiftTickets?.();
+      refreshShiftMetricsInBackground(refreshShiftTickets);
 
       notifySuccess("success.paid");
       onResetCart?.();
@@ -283,7 +288,7 @@ async function runDeferredCheckout({
       invoice: receiptInvoice,
       paymentMethodName: receiptPaymentMethodName,
     });
-    await refreshShiftTickets?.();
+    refreshShiftMetricsInBackground(refreshShiftTickets);
 
     onPay?.(buildOnPayPayload(storeCheckoutResult));
     onResetCart?.();
