@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 import { CurrencyInput } from "@components/shared/CurrencyInput";
 
 import { PayoutAccountTextField } from "./PayoutAccountTextField";
@@ -40,6 +41,7 @@ export function BankAccountFields({ payoutAccountForm, currencies, onFieldChange
         label={payoutAccountsTranslations("fields.currency")}
         placeholder={payoutAccountsTranslations("placeholders.currency")}
         isRequired
+        errorMessage={buildRequiredFieldErrorMessage(payoutAccountsTranslations("requiredErrors.currency"))}
         selectedKey={selectedCurrencyAcronym}
         onSelectionChange={changeSelectedCurrency}
       />

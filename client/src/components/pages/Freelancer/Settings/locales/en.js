@@ -74,6 +74,11 @@ const freelancerSettingsEn = {
         clabe: "CLABE",
         lightningAddress: "Lightning address",
       },
+      requiredErrors: {
+        accountHolder: "Enter the account holder.",
+        bankName: "Enter the bank.",
+        currency: "Select a currency.",
+      },
       placeholders: {
         accountHolder: "Full name",
         bankName: "e.g. BBVA",

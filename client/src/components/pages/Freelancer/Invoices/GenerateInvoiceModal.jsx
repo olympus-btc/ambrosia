@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl";
 
 import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
+import { buildRequiredFieldErrorMessage } from "@/lib/requiredFieldErrorMessage";
 import { useConfigurations } from "@/providers/configurations/configurationsProvider";
 
 import {
@@ -214,6 +215,7 @@ export function GenerateInvoiceModal({
               label={invoiceTranslations("generate.clientLabel")}
               selectedKeys={invoiceForm.clientId ? [invoiceForm.clientId] : []}
               isRequired
+              errorMessage={buildRequiredFieldErrorMessage(invoiceTranslations("generate.clientRequired"))}
               onSelectionChange={(selectedClientKeys) => {
                 const selectedClientId = Array.from(selectedClientKeys)[0] || "";
                 setInvoiceForm((previousInvoiceForm) => ({
