@@ -26,6 +26,7 @@ import { MAX_LIGHTNING_INVOICE_DESCRIPTION_LENGTH } from "../LightningInvoiceDes
 
 import {
   formatInvoiceAmount,
+  formatInvoiceDateTime,
   formatInvoiceDuration,
   formatPayoutAccountName,
   getCurrencyAcronymForClient,
@@ -33,7 +34,6 @@ import {
 } from "./invoiceFormatters";
 import {
   calculateLightningInvoiceExpiresAt,
-  formatLightningInvoiceExpiresAt,
   formatLightningInvoiceExpiryDays,
   getConfiguredLightningInvoiceExpiryDays,
   isLongLightningInvoiceExpiry,
@@ -273,7 +273,7 @@ export function GenerateInvoiceModal({
                 description={
                   isLongLightningInvoiceExpiry(lightningInvoiceExpiryDays)
                     ? invoiceTranslations("generate.lightningInvoiceLongExpiryWarning")
-                    : `${invoiceTranslations("generate.lightningInvoiceExpiresOn")} ${formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt)}`
+                    : `${invoiceTranslations("generate.lightningInvoiceExpiresOn")} ${formatInvoiceDateTime(lightningInvoiceExpiresAt)}`
                 }
                 classNames={{
                   description: isLongLightningInvoiceExpiry(lightningInvoiceExpiryDays) ? "text-warning-600" : "",
@@ -352,7 +352,7 @@ export function GenerateInvoiceModal({
               )}
               {needsBitcoinRate && (
                 <p className="text-sm text-green-900">
-                  {`${invoiceTranslations("generate.lightningInvoiceExpirySummary")} ${formatLightningInvoiceExpiresAt(lightningInvoiceExpiresAt)} (${formatLightningInvoiceExpiryDays(lightningInvoiceExpiryDays, expiryDayUnits)})`}
+                  {`${invoiceTranslations("generate.lightningInvoiceExpirySummary")} ${formatInvoiceDateTime(lightningInvoiceExpiresAt)} (${formatLightningInvoiceExpiryDays(lightningInvoiceExpiryDays, expiryDayUnits)})`}
                 </p>
               )}
               <p className="text-xs text-green-800">{invoiceTranslations("generate.confirmationNote")}</p>
