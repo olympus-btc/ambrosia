@@ -6,6 +6,7 @@ import {
   formatInvoicePeriod,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
+import { buildLightningInvoiceCopyAreaMarkup } from "./lightningInvoiceCopyArea";
 import { formatLightningInvoiceExpiresAt } from "./lightningInvoiceExpiry";
 
 export function escapeHtml(valueToEscape) {
@@ -122,7 +123,12 @@ function buildLightningInstructionsMarkup(invoice, documentTranslations) {
       ${buildLightningValidUntilMarkup(invoice, documentTranslations)}
       <div style="align-items:flex-start;display:flex;gap:16px;">
         ${buildLightningQrCodeMarkup(invoice.bolt11)}
-        <p style="background:#f3f4f6;border-radius:6px;box-sizing:border-box;flex:1;font-family:monospace;font-size:12px;line-height:1.5;margin:0;min-width:0;overflow-wrap:anywhere;padding:10px;white-space:normal;word-break:break-word;">${escapeHtml(invoice.bolt11)}</p>
+        <div style="flex:1;min-width:0;">
+          <div style="background:#f3f4f6;border-radius:6px;padding:10px;">
+            ${buildLightningInvoiceCopyAreaMarkup(invoice.bolt11, escapeHtml)}
+          </div>
+          <p style="color:#6b7280;font-size:12px;margin:8px 0 0;">${escapeHtml(documentTranslations.lightningCopyHint)}</p>
+        </div>
       </div>
     </section>
   `;

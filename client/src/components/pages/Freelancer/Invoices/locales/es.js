@@ -29,6 +29,7 @@ const freelanceInvoicesEs = {
     lightningExpiresOn: "Vence el",
     lightningExpired: "Expirada",
     lightningValidUntil: "Válida hasta",
+    copyButton: "Copiar",
     accountHolder: "Titular",
     bankName: "Banco",
     accountNumber: "Número de cuenta",
@@ -36,6 +37,7 @@ const freelanceInvoicesEs = {
     swift: "SWIFT",
     iban: "IBAN",
     document: {
+      lightningCopyHint: "Para copiar, haz triple clic en el recuadro y presiona Ctrl+C (⌘C en Mac).",
       invoiceTitle: "Factura",
       businessFallbackName: "Negocio",
       lineItems: "Conceptos",
