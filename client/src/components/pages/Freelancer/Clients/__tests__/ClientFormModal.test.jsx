@@ -21,6 +21,8 @@ jest.mock("@components/shared/TemplateVariables", () => ({
   VariablePicker: () => null,
 }));
 
+const mockRenderedFieldErrorMessages = {};
+
 jest.mock("@heroui/react", () => ({
   Button: ({ children, isDisabled, isLoading, onPress, type = "button" }) => (
     <button type={type} disabled={isDisabled || isLoading} onClick={onPress}>
@@ -48,19 +50,23 @@ jest.mock("@heroui/react", () => ({
   ModalContent: ({ children }) => <div>{children}</div>,
   ModalFooter: ({ children }) => <div>{children}</div>,
   ModalHeader: ({ children }) => <h2>{children}</h2>,
-  NumberInput: ({ label, value, onValueChange }) => (
-    <label>
-      {label}
-      <input
-        type="number"
-        value={value}
-        onChange={(numberInputChangeEvent) => onValueChange(Number(numberInputChangeEvent.target.value))}
-      />
-    </label>
-  ),
+  NumberInput: ({ errorMessage, label, value, onValueChange }) => {
+    mockRenderedFieldErrorMessages[label] = errorMessage;
+    return (
+      <label>
+        {label}
+        <input
+          type="number"
+          value={value}
+          onChange={(numberInputChangeEvent) => onValueChange(Number(numberInputChangeEvent.target.value))}
+        />
+      </label>
+    );
+  },
   Select: ({ children, errorMessage, isInvalid, label, onSelectionChange, selectedKeys = [] }) => {
     const React = jest.requireActual("react");
     const selectItems = React.Children.toArray(children);
+    mockRenderedFieldErrorMessages[label] = errorMessage;
 
     return (
       <label>
@@ -165,5 +171,21 @@ describe("ClientFormModal", () => {
     await user.type(screen.getByLabelText("modal.lightningInvoiceDescriptionLabel"), "D");
 
     expect(onChange).toHaveBeenCalledWith({ lightningInvoiceDescriptionTemplate: "D" });
+  });
+
+  it.each([
+    ["modal.currencyLabel", "modal.currencyRequired"],
+    ["modal.hourlyRateLabel", "modal.hourlyRateRequired"],
+    ["modal.billingCycleLabel", "modal.billingCycleRequired"],
+  ])("shows a translated message instead of the browser one when %s is missing", (fieldLabel, requiredFieldMessage) => {
+    renderClientFormModal();
+
+    const missingValueMessage = mockRenderedFieldErrorMessages[fieldLabel]({
+      isInvalid: true,
+      validationDetails: { valueMissing: true },
+      validationErrors: ["Please fill out this field."],
+    });
+
+    expect(missingValueMessage).toBe(requiredFieldMessage);
   });
 });
