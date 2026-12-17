@@ -81,7 +81,6 @@ jest.mock("@heroui/react", () => ({
     );
   },
   SelectItem: ({ children }) => <>{children}</>,
-  Tooltip: ({ children }) => <>{children}</>,
 }));
 
 const defaultClientForm = {
