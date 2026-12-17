@@ -4,7 +4,15 @@ jest.mock("@/lib/http", () => ({
 }));
 
 import { httpClient, parseJsonResponse } from "@/lib/http";
-import { getTurnOpen, openTurn, closeTurn, getShiftsReport, getShiftBreakdown, printShiftReport } from "@/services/shiftsService";
+import {
+  getTurnOpen,
+  getOpenShiftBreakdown,
+  openTurn,
+  closeTurn,
+  getShiftsReport,
+  getShiftBreakdown,
+  printShiftReport,
+} from "@/services/shiftsService";
 
 function makeResponse(status, ok = true) {
   return { status, ok };
@@ -51,6 +59,50 @@ describe("shiftsService", () => {
       await expect(getTurnOpen()).rejects.toMatchObject({
         message: "Failed to get open shift",
         status: 500,
+      });
+    });
+  });
+
+  describe("getOpenShiftBreakdown", () => {
+    const openShiftBreakdown = {
+      totalSales: 120,
+      totalTips: 5,
+      cashSales: 80,
+      cashRefunds: 10,
+      totalTickets: 2,
+      byPaymentMethod: [{ name: "Cash", total: 80 }],
+    };
+
+    it("fetches and parses the open shift breakdown", async () => {
+      httpClient.mockResolvedValue(makeResponse(200));
+      parseJsonResponse.mockResolvedValue(openShiftBreakdown);
+
+      const result = await getOpenShiftBreakdown();
+
+      expect(httpClient).toHaveBeenCalledWith("/shifts/open/breakdown", {
+        skipForbiddenRedirect: true,
+      });
+      expect(parseJsonResponse).toHaveBeenCalled();
+      expect(result).toEqual(openShiftBreakdown);
+    });
+
+    it("returns null when there is no open shift", async () => {
+      httpClient.mockResolvedValue(makeResponse(204));
+
+      const result = await getOpenShiftBreakdown();
+
+      expect(result).toBeNull();
+      expect(parseJsonResponse).not.toHaveBeenCalled();
+    });
+
+    it("throws a parsed error when the endpoint fails", async () => {
+      httpClient.mockResolvedValue({ status: 503, ok: false });
+      parseJsonResponse.mockResolvedValue({ message: "Metrics unavailable" });
+
+      await expect(getOpenShiftBreakdown()).rejects.toMatchObject({
+        message: "Failed to get open shift breakdown",
+        status: 503,
+        responseMessage: "Metrics unavailable",
       });
     });
   });

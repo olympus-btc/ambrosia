@@ -84,6 +84,43 @@ class ShiftsReportRouteTest {
         }
 
     @Test
+    fun `non admin with shifts_read permission can fetch the open shift breakdown`() =
+        testApplication {
+            val nonAdminAuthCookies = installNonAdminAuth()
+            grantPermission("non-admin-test-role", "shifts_read")
+            val roleId = ExposedTestDb.seedRole("cashier", isAdmin = false)
+            val userId = ExposedTestDb.seedUser("Alice", roleId)
+            ExposedTestDb.seedShift(userId, shiftDate = "2024-01-10", initialAmount = 25.0)
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureShifts()
+            }
+
+            val openShiftBreakdownResponse =
+                client.get("/shifts/open/breakdown") { withAuthCookies(nonAdminAuthCookies) }
+
+            assertEquals(HttpStatusCode.OK, openShiftBreakdownResponse.status)
+        }
+
+    @Test
+    fun `open shift breakdown returns no content when there is no open shift`() =
+        testApplication {
+            val nonAdminAuthCookies = installNonAdminAuth()
+            grantPermission("non-admin-test-role", "shifts_read")
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureShifts()
+            }
+
+            val openShiftBreakdownResponse =
+                client.get("/shifts/open/breakdown") { withAuthCookies(nonAdminAuthCookies) }
+
+            assertEquals(HttpStatusCode.NoContent, openShiftBreakdownResponse.status)
+        }
+
+    @Test
     fun `shifts report rejects an invalid period`() =
         testApplication {
             val adminAuthCookies = installAdminAuth()
@@ -158,6 +195,23 @@ class ShiftsReportRouteTest {
         testApplication {
             val nonAdminAuthCookies = installNonAdminAuth()
             grantPermission("non-admin-test-role", "shifts_report_read")
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureShifts()
+            }
+
+            val shiftBreakdownResponse =
+                client.get("/shifts/${UUID.randomUUID()}/breakdown") { withAuthCookies(nonAdminAuthCookies) }
+
+            assertEquals(HttpStatusCode.Forbidden, shiftBreakdownResponse.status)
+        }
+
+    @Test
+    fun `non admin with shifts_read permission is denied a historical shift breakdown`() =
+        testApplication {
+            val nonAdminAuthCookies = installNonAdminAuth()
+            grantPermission("non-admin-test-role", "shifts_read")
             application {
                 install(ContentNegotiation) { json() }
                 handler()

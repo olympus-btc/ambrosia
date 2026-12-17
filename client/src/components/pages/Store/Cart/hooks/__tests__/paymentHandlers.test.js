@@ -26,6 +26,14 @@ jest.mock("../paymentFlows", () => ({
   processCheckout: jest.fn(),
 }));
 
+function createDeferredPromise() {
+  let rejectPromise;
+  const promise = new Promise((resolve, reject) => {
+    rejectPromise = reject;
+  });
+  return { promise, rejectPromise };
+}
+
 describe("paymentHandlers", () => {
   beforeEach(() => {
     processCheckout.mockReset();
@@ -436,6 +444,54 @@ describe("paymentHandlers", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "stop" });
   });
 
+  it("completes regular checkout when background shift metrics refresh fails", async () => {
+    const metricsRefresh = createDeferredPromise();
+    const refreshShiftTickets = jest.fn(() => metricsRefresh.promise);
+    const notifyError = jest.fn();
+    const notifySuccess = jest.fn();
+    const onResetCart = jest.fn();
+    const onPay = jest.fn();
+    processCheckout.mockResolvedValueOnce({ orderId: "order-regular" });
+
+    const handlePay = buildHandlePay({
+      currency: { id: "currency-1", acronym: "MXN" },
+      formatAmount: jest.fn(() => 100),
+      paymentMethodMap: { voucher: { id: "voucher", name: "Voucher" } },
+      getPaymentCurrencyById: jest.fn(),
+      setBtcPaymentConfig: jest.fn(),
+      setCashPaymentConfig: jest.fn(),
+      setCardPaymentConfig: jest.fn(),
+      onResetCart,
+      onPay,
+      notifyError,
+      notifySuccess,
+      dispatch: jest.fn(),
+      user: { userId: "user-1" },
+      ensureCartReady: jest.fn(),
+      normalizeAmounts: jest.fn(() => ({ total: 100, subtotal: 100, discount: 0 })),
+      refreshShiftTickets,
+    });
+
+    await handlePay({
+      items: [{ id: "product-1" }],
+      subtotal: 100,
+      total: 100,
+      selectedPaymentMethod: "voucher",
+    });
+
+    expect(refreshShiftTickets).toHaveBeenCalledTimes(1);
+    expect(notifySuccess).toHaveBeenCalledWith("success.paid");
+    expect(notifyError).not.toHaveBeenCalled();
+    expect(onResetCart).toHaveBeenCalled();
+    expect(onPay).toHaveBeenCalledWith(expect.objectContaining({ orderId: "order-regular" }));
+
+    metricsRefresh.rejectPromise(new Error("shift refresh failed"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
   it("prioritizes a localized checkout key for a known server error code", async () => {
     const notifyError = jest.fn();
     const checkoutError = new Error("errors.checkout");
@@ -616,6 +672,57 @@ describe("paymentHandlers", () => {
     );
     expect(onResetCart).toHaveBeenCalled();
     expect(notifySuccess).toHaveBeenCalledWith("success.btcPaid");
+  });
+
+  it("completes BTC checkout when background shift metrics refresh fails", async () => {
+    const metricsRefresh = createDeferredPromise();
+    const refreshShiftTickets = jest.fn(() => metricsRefresh.promise);
+    const notifyError = jest.fn();
+    const notifySuccess = jest.fn();
+    const onResetCart = jest.fn();
+    const onPay = jest.fn();
+    const setBtcPaymentConfig = jest.fn((updateConfig) => updateConfig({ paymentCompleted: false }));
+    processCheckout.mockResolvedValueOnce({ orderId: "order-btc" });
+
+    const handleBtcComplete = buildHandleBtcComplete({
+      getConfig: () => ({
+        amountFiat: 1,
+        selectedPaymentMethod: "btc",
+        currencyId: "currency-1",
+        cartItems: [{ id: "product-1" }],
+        subtotal: 1,
+        discount: 0,
+        discountAmount: 0,
+        total: 1,
+        invoiceData: { exchangeRate: 50000, satoshis: 20000 },
+      }),
+      setConfig: setBtcPaymentConfig,
+      dispatch: jest.fn(),
+      onPay,
+      onResetCart,
+      notifyError,
+      notifySuccess,
+      user: { userId: "user-1" },
+      printCustomerReceipt: jest.fn(),
+      refreshShiftTickets,
+    });
+
+    await handleBtcComplete({
+      invoice: { serialized: "ln-invoice", paymentHash: "payment-hash" },
+      satoshis: 20000,
+    });
+
+    expect(refreshShiftTickets).toHaveBeenCalledTimes(1);
+    expect(notifySuccess).toHaveBeenCalledWith("success.btcPaid");
+    expect(notifyError).not.toHaveBeenCalled();
+    expect(onResetCart).toHaveBeenCalled();
+    expect(onPay).toHaveBeenCalledWith(expect.objectContaining({ orderId: "order-btc" }));
+
+    metricsRefresh.rejectPromise(new Error("shift refresh failed"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(notifyError).not.toHaveBeenCalled();
   });
 
   it("marks the recovery store entry completed on BTC payment success", async () => {
