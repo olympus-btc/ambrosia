@@ -9,6 +9,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import pos.ambrosia.db.tables.CurrencyEntity
 import pos.ambrosia.db.tables.CurrencyTable
+import pos.ambrosia.db.tables.InvoicePaymentsTable
 import pos.ambrosia.db.tables.PaymentEntity
 import pos.ambrosia.db.tables.PaymentMethodEntity
 import pos.ambrosia.db.tables.PaymentMethodsTable
@@ -42,11 +43,14 @@ class PaymentService {
             countryCode = entity.countryCode,
         )
 
-    private fun paymentInUse(paymentId: String): Boolean =
-        !TicketPaymentsTable
-            .selectAll()
-            .where { TicketPaymentsTable.paymentId eq EntityID(UUID.fromString(paymentId), PaymentsTable) }
-            .empty()
+    private fun paymentInUse(paymentId: String): Boolean {
+        val paymentEntityId = EntityID(UUID.fromString(paymentId), PaymentsTable)
+        val isLinkedToTicket =
+            TicketPaymentsTable.selectAll().where { TicketPaymentsTable.paymentId eq paymentEntityId }.any()
+        val isLinkedToInvoice =
+            InvoicePaymentsTable.selectAll().where { InvoicePaymentsTable.paymentId eq paymentEntityId }.any()
+        return isLinkedToTicket || isLinkedToInvoice
+    }
 
     private fun paymentMethodExists(methodId: String): Boolean = PaymentMethodEntity.findById(UUID.fromString(methodId)) != null
 
