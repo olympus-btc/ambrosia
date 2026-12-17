@@ -1,4 +1,4 @@
 export * from "./insertVariable";
 export * from "./removeVariable";
-export * from "./useTemplateVariableInsertion";
+export * from "./hooks/useTemplateVariableInsertion";
 export * from "./VariablePicker";

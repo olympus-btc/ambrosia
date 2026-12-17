@@ -1,7 +1,7 @@
 import { useRef } from "react";
 
-import { insertVariable } from "./insertVariable";
-import { removeVariable } from "./removeVariable";
+import { insertVariable } from "../insertVariable";
+import { removeVariable } from "../removeVariable";
 
 export function useTemplateVariableInsertion(templateText, onTemplateTextChange) {
   const cursorRangeRef = useRef(null);
