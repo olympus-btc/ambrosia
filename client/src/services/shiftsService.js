@@ -11,6 +11,17 @@ export async function getTurnOpen() {
   return shift ?? null;
 }
 
+export async function getOpenShiftBreakdown() {
+  const openShiftBreakdownResponse = await httpClient("/shifts/open/breakdown", {
+    skipForbiddenRedirect: true,
+  });
+  if (openShiftBreakdownResponse.status === 204) return null;
+  if (!openShiftBreakdownResponse.ok) {
+    throw await buildParsedHttpError(openShiftBreakdownResponse, "Failed to get open shift breakdown");
+  }
+  return await parseJsonResponse(openShiftBreakdownResponse, null);
+}
+
 export async function openTurn(userId, initialAmount = 0) {
   const now = new Date();
   const shiftDate = [
