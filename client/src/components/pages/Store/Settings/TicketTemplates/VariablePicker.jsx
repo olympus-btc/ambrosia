@@ -55,6 +55,7 @@ export function TemplateVariablePicker({ templateText = "", ticketType, onSelect
   return (
     <VariablePicker
       title={settingsTranslations("templates.variables.title")}
+      tooltip={settingsTranslations("templates.variables.tooltip")}
       variableGroups={availableVariableGroups}
       templateText={templateText}
       onSelect={onSelect}

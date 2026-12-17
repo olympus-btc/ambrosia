@@ -1,6 +1,6 @@
 "use client";
 
-import { Input, Tooltip } from "@heroui/react";
+import { Input } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
 import { useTemplateVariableInsertion, VariablePicker } from "@components/shared/TemplateVariables";
@@ -64,24 +64,15 @@ export function LightningInvoiceDescriptionEditor({
         onChange={(templateChangeEvent) => handleDescriptionTemplateChange(templateChangeEvent.target.value)}
         onSelect={rememberCursorRange}
         endContent={(
-          <Tooltip
-            showArrow
-            placement="right"
-            size="sm"
-            content={descriptionTranslations("variables.tooltip")}
-            classNames={{ base: "before:rounded-none before:shadow-none shadow-none", content: "rounded-md border-none shadow-none" }}
-          >
-            <div>
-              <VariablePicker
-                title={descriptionTranslations("variables.title")}
-                variableGroups={variableGroups}
-                templateText={descriptionTemplate}
-                isDisabled={isDisabled}
-                onSelect={selectVariable}
-                onDeselect={deselectVariable}
-              />
-            </div>
-          </Tooltip>
+          <VariablePicker
+            title={descriptionTranslations("variables.title")}
+            tooltip={descriptionTranslations("variables.tooltip")}
+            variableGroups={variableGroups}
+            templateText={descriptionTemplate}
+            isDisabled={isDisabled}
+            onSelect={selectVariable}
+            onDeselect={deselectVariable}
+          />
         )}
       />
 

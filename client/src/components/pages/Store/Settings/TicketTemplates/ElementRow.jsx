@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Button, Input, Select, SelectItem, Tooltip } from "@heroui/react";
+import { Button, Input, Select, SelectItem } from "@heroui/react";
 import { Bold, ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 
 import { DeleteButton } from "@components/shared/DeleteButton";
@@ -140,23 +140,13 @@ export function TemplateElementRow({ templateElement, ticketType = DEFAULT_TICKE
                   onChange={(event) => handleChange({ value: event.target.value })}
                   onSelect={rememberCursorRange}
                   endContent={showVariablePicker ? (
-                    <Tooltip
-                      showArrow
-                      placement="right"
-                      size="sm"
-                      content={settingsTranslations("templates.variables.tooltip")}
-                      classNames={{ base: "before:rounded-none before:shadow-none shadow-none", content: "rounded-md border-none shadow-none" }}
-                    >
-                      <div>
-                        <TemplateVariablePicker
-                          templateText={templateElement.value ?? ""}
-                          ticketType={ticketType}
-                          onSelect={selectVariable}
-                          onDeselect={deselectVariable}
-                          settingsTranslations={settingsTranslations}
-                        />
-                      </div>
-                    </Tooltip>
+                    <TemplateVariablePicker
+                      templateText={templateElement.value ?? ""}
+                      ticketType={ticketType}
+                      onSelect={selectVariable}
+                      onDeselect={deselectVariable}
+                      settingsTranslations={settingsTranslations}
+                    />
                   ) : null}
                 />
               )}
