@@ -30,7 +30,6 @@ jest.mock("@heroui/react", () => ({
   SelectItem: ({ value: optionValue, children: optionLabel }) => (
     <option value={optionValue}>{optionLabel}</option>
   ),
-  Tooltip: ({ children: tooltipTrigger }) => <>{tooltipTrigger}</>,
 }));
 
 jest.mock("@components/shared/DeleteButton", () => ({
