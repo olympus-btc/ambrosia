@@ -1,7 +1,9 @@
 package pos.ambrosia.utest
 
+import kotlinx.io.files.Path
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.appendConfValue
 import pos.ambrosia.computePhoenixdWebhookUrl
 import pos.ambrosia.generateSelfSignedKeyStore
 import pos.ambrosia.isKeyStoreOpenableWithPassword
@@ -104,5 +106,27 @@ class AmbrosiaTest {
             )
 
         assertFalse(migrated)
+    }
+
+    @Test
+    fun `appendConfValue appends a new key=value line without disturbing existing content`() {
+        val confFile = File.createTempFile("ambrosia-conf-test", ".conf")
+        confFile.writeText("existing-key=existing-value")
+
+        appendConfValue(Path(confFile.toString()), "new-key", "new-value")
+
+        assertEquals("existing-key=existing-value\nnew-key=new-value", confFile.readText())
+        confFile.delete()
+    }
+
+    @Test
+    fun `appendConfValue creates the file when it does not exist yet`() {
+        val confFile = File.createTempFile("ambrosia-conf-test", ".conf")
+        confFile.delete()
+
+        appendConfValue(Path(confFile.toString()), "new-key", "new-value")
+
+        assertEquals("\nnew-key=new-value", confFile.readText())
+        confFile.delete()
     }
 }

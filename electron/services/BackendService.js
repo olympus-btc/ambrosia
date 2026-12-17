@@ -1,4 +1,7 @@
+import fs from 'fs';
 import { createRequire } from 'module';
+import os from 'os';
+import path from 'path';
 
 import { STARTUP } from '../utils/constants.js';
 import { healthCheck } from '../utils/healthCheck.js';
@@ -15,10 +18,33 @@ const require = createRequire(import.meta.url);
 const spawn = require('cross-spawn');
 const treeKill = require('tree-kill');
 
-const CONFLICTING_JAVA_ENV_VARS = ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'JAVA_HOME'];
+const CONFLICTING_JAVA_ENVIRONMENT_VARIABLES = ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'JAVA_HOME'];
 
-function stripConflictingJavaEnvVars(environment) {
-  CONFLICTING_JAVA_ENV_VARS.forEach((envVarName) => delete environment[envVarName]);
+function stripConflictingJavaEnvironmentVariables(environment) {
+  CONFLICTING_JAVA_ENVIRONMENT_VARIABLES.forEach((environmentVariableName) => delete environment[environmentVariableName]);
+}
+
+function writeBackendSecretsTempDirectory({ webhookSecret, phoenixdPassword, serverSecret, autoUnlockPassword }) {
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'ambrosia-backend-'));
+
+  const writeSecretFile = (secretFileName, secretValue) => {
+    if (!secretValue) return null;
+    const secretFilePath = path.join(temporaryDirectory, secretFileName);
+    fs.writeFileSync(secretFilePath, secretValue, { mode: 0o600 });
+    return secretFilePath;
+  };
+
+  return {
+    temporaryDirectory,
+    webhookSecretFilePath: writeSecretFile('webhook-secret', webhookSecret),
+    phoenixdPasswordFilePath: writeSecretFile('phoenixd-password', phoenixdPassword),
+    serverSecretFilePath: writeSecretFile('server-secret', serverSecret),
+    autoUnlockPasswordFilePath: writeSecretFile('auto-unlock-password', autoUnlockPassword),
+  };
+}
+
+function removeBackendSecretsTempDirectory(temporaryDirectory) {
+  fs.rmSync(temporaryDirectory, { recursive: true, force: true });
 }
 
 export default class BackendService {
@@ -27,6 +53,7 @@ export default class BackendService {
     this.status = 'stopped';
     this.port = null;
     this.processLogWriter = null;
+    this.secretsTempDirectory = null;
   }
 
   async start(backendPort, startupConfig) {
@@ -54,24 +81,30 @@ export default class BackendService {
       }
 
       const backendProcessEnvironment = { ...process.env };
-      stripConflictingJavaEnvVars(backendProcessEnvironment);
-      backendProcessEnvironment.PHOENIXD_WEBHOOK_SECRET = startupConfig.webhookSecret;
+      stripConflictingJavaEnvironmentVariables(backendProcessEnvironment);
       backendProcessEnvironment.AMBROSIA_DEPLOYMENT = 'electron';
 
-      const phoenixdHttpPassword = phoenixdCredentialsStore.readHttpPassword();
-      if (phoenixdHttpPassword) {
-        backendProcessEnvironment.PHOENIXD_PASSWORD = phoenixdHttpPassword;
-      }
+      const {
+        temporaryDirectory: secretsTempDirectory,
+        webhookSecretFilePath,
+        phoenixdPasswordFilePath,
+        serverSecretFilePath,
+        autoUnlockPasswordFilePath,
+      } = writeBackendSecretsTempDirectory({
+        webhookSecret: startupConfig.webhookSecret,
+        phoenixdPassword: phoenixdCredentialsStore.readHttpPassword(),
+        serverSecret: serverSecretStore.read(),
+        autoUnlockPassword: unlockPasswordStore.read(),
+      });
+      this.secretsTempDirectory = secretsTempDirectory;
 
-      const serverSecret = serverSecretStore.read();
-      if (serverSecret) {
-        backendProcessEnvironment.AMBROSIA_SECRET = serverSecret;
-      }
-
-      const unlockPassword = unlockPasswordStore.read();
-      if (unlockPassword) {
-        backendProcessEnvironment.AUTO_UNLOCK_PASSWORD = unlockPassword;
-      }
+      const setEnvVarIfPresent = (environmentVariableName, environmentVariableValue) => {
+        if (environmentVariableValue) backendProcessEnvironment[environmentVariableName] = environmentVariableValue;
+      };
+      setEnvVarIfPresent('PHOENIXD_WEBHOOK_SECRET_FILE', webhookSecretFilePath);
+      setEnvVarIfPresent('PHOENIXD_PASSWORD_FILE', phoenixdPasswordFilePath);
+      setEnvVarIfPresent('AMBROSIA_SECRET_FILE', serverSecretFilePath);
+      setEnvVarIfPresent('AUTO_UNLOCK_PASSWORD_FILE', autoUnlockPasswordFilePath);
 
       logger.log(`[BackendService] Starting backend at port ${backendPort}...`);
 
@@ -113,6 +146,11 @@ export default class BackendService {
       this.status = 'error';
       await this.stop();
       throw startupError;
+    } finally {
+      if (this.secretsTempDirectory) {
+        removeBackendSecretsTempDirectory(this.secretsTempDirectory);
+        this.secretsTempDirectory = null;
+      }
     }
   }
 

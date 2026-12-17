@@ -1,4 +1,6 @@
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const { installElectronMock } = require('../../test-utils/electronMock.js');
 const { createFakeSpawnedProcess, createFakeWriteStream } = require('../../test-utils/fakeChildProcess.js');
@@ -32,6 +34,12 @@ let fakeSpawnedProcess;
 
 const backendConfig = { phoenixdPort: 9740, webhookSecret: 'webhook-secret' };
 
+const SECRETS_TEMP_DIRECTORY = '/fake/tmp/ambrosia-backend-XXXXXX';
+const WEBHOOK_SECRET_FILE_PATH = path.join(SECRETS_TEMP_DIRECTORY, 'webhook-secret');
+const PHOENIXD_PASSWORD_FILE_PATH = path.join(SECRETS_TEMP_DIRECTORY, 'phoenixd-password');
+const SERVER_SECRET_FILE_PATH = path.join(SECRETS_TEMP_DIRECTORY, 'server-secret');
+const AUTO_UNLOCK_PASSWORD_FILE_PATH = path.join(SECRETS_TEMP_DIRECTORY, 'auto-unlock-password');
+
 beforeEach(() => {
   fakeSpawnedProcess = createFakeSpawnedProcess();
   spawnMock.mockReset().mockReturnValue(fakeSpawnedProcess);
@@ -47,6 +55,9 @@ beforeEach(() => {
   vi.spyOn(fs, 'existsSync').mockReturnValue(true);
   vi.spyOn(fs, 'mkdirSync').mockImplementation(() => {});
   vi.spyOn(fs, 'createWriteStream').mockImplementation(createFakeWriteStream);
+  vi.spyOn(fs, 'mkdtempSync').mockReturnValue(SECRETS_TEMP_DIRECTORY);
+  vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
+  vi.spyOn(fs, 'rmSync').mockImplementation(() => {});
   vi.spyOn(logger, 'log').mockImplementation(() => {});
   vi.spyOn(logger, 'warn').mockImplementation(() => {});
   vi.spyOn(logger, 'error').mockImplementation(() => {});
@@ -115,70 +126,95 @@ describe('start', () => {
     expect(commandArguments).not.toEqual(expect.arrayContaining([expect.stringContaining('--phoenixd-url')]));
   });
 
-  it('passes the webhook secret as an env var', async () => {
+  it('writes the webhook secret to a fresh temp directory and points the backend at the file', async () => {
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.mkdtempSync).toHaveBeenCalledWith(path.join(os.tmpdir(), 'ambrosia-backend-'));
+    expect(fs.writeFileSync).toHaveBeenCalledWith(WEBHOOK_SECRET_FILE_PATH, 'webhook-secret', { mode: 0o600 });
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.PHOENIXD_WEBHOOK_SECRET).toBe('webhook-secret');
+    expect(spawnOptions.env.PHOENIXD_WEBHOOK_SECRET_FILE).toBe(WEBHOOK_SECRET_FILE_PATH);
   });
 
-  it('sets PHOENIXD_PASSWORD when a phoenixd http-password was saved', async () => {
+  it('writes PHOENIXD_PASSWORD_FILE when a phoenixd http-password was saved', async () => {
     phoenixdCredentialsStore.readHttpPassword.mockReturnValue('saved-phoenixd-password');
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).toHaveBeenCalledWith(PHOENIXD_PASSWORD_FILE_PATH, 'saved-phoenixd-password', { mode: 0o600 });
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.PHOENIXD_PASSWORD).toBe('saved-phoenixd-password');
+    expect(spawnOptions.env.PHOENIXD_PASSWORD_FILE).toBe(PHOENIXD_PASSWORD_FILE_PATH);
   });
 
-  it('omits PHOENIXD_PASSWORD when no phoenixd http-password was saved', async () => {
+  it('omits PHOENIXD_PASSWORD_FILE when no phoenixd http-password was saved', async () => {
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).not.toHaveBeenCalledWith(PHOENIXD_PASSWORD_FILE_PATH, expect.anything(), expect.anything());
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.PHOENIXD_PASSWORD).toBeUndefined();
+    expect(spawnOptions.env.PHOENIXD_PASSWORD_FILE).toBeUndefined();
   });
 
-  it('sets AMBROSIA_SECRET when a server secret was saved', async () => {
+  it('writes AMBROSIA_SECRET_FILE when a server secret was saved', async () => {
     serverSecretStore.read.mockReturnValue('saved-server-secret');
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).toHaveBeenCalledWith(SERVER_SECRET_FILE_PATH, 'saved-server-secret', { mode: 0o600 });
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.AMBROSIA_SECRET).toBe('saved-server-secret');
+    expect(spawnOptions.env.AMBROSIA_SECRET_FILE).toBe(SERVER_SECRET_FILE_PATH);
   });
 
-  it('omits AMBROSIA_SECRET when no server secret was saved', async () => {
+  it('omits AMBROSIA_SECRET_FILE when no server secret was saved', async () => {
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).not.toHaveBeenCalledWith(SERVER_SECRET_FILE_PATH, expect.anything(), expect.anything());
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.AMBROSIA_SECRET).toBeUndefined();
+    expect(spawnOptions.env.AMBROSIA_SECRET_FILE).toBeUndefined();
   });
 
-  it('sets AUTO_UNLOCK_PASSWORD when a password was saved', async () => {
+  it('writes AUTO_UNLOCK_PASSWORD_FILE when a password was saved', async () => {
     unlockPasswordStore.read.mockReturnValue('saved-unlock-password');
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).toHaveBeenCalledWith(AUTO_UNLOCK_PASSWORD_FILE_PATH, 'saved-unlock-password', { mode: 0o600 });
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.AUTO_UNLOCK_PASSWORD).toBe('saved-unlock-password');
+    expect(spawnOptions.env.AUTO_UNLOCK_PASSWORD_FILE).toBe(AUTO_UNLOCK_PASSWORD_FILE_PATH);
   });
 
-  it('omits AUTO_UNLOCK_PASSWORD when no password was saved', async () => {
+  it('omits AUTO_UNLOCK_PASSWORD_FILE when no password was saved', async () => {
     const backendService = new BackendService();
 
     await backendService.start(9154, backendConfig);
 
+    expect(fs.writeFileSync).not.toHaveBeenCalledWith(AUTO_UNLOCK_PASSWORD_FILE_PATH, expect.anything(), expect.anything());
     const [, , spawnOptions] = spawnMock.mock.calls[0];
-    expect(spawnOptions.env.AUTO_UNLOCK_PASSWORD).toBeUndefined();
+    expect(spawnOptions.env.AUTO_UNLOCK_PASSWORD_FILE).toBeUndefined();
+  });
+
+  it('deletes the secrets temp directory after a successful health check', async () => {
+    const backendService = new BackendService();
+
+    await backendService.start(9154, backendConfig);
+
+    expect(fs.rmSync).toHaveBeenCalledWith(SECRETS_TEMP_DIRECTORY, { recursive: true, force: true });
+  });
+
+  it('deletes the secrets temp directory even when the health check fails', async () => {
+    healthCheck.checkBackend.mockRejectedValue(new Error('Timed out waiting for: http://localhost:9154/api/health'));
+    const backendService = new BackendService();
+
+    await expect(backendService.start(9154, backendConfig)).rejects.toThrow();
+
+    expect(fs.rmSync).toHaveBeenCalledWith(SECRETS_TEMP_DIRECTORY, { recursive: true, force: true });
   });
 
   it('strips JAVA_* env vars before spawning', async () => {

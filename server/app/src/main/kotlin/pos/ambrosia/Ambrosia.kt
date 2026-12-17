@@ -91,6 +91,16 @@ private fun generateBackupEncryptionKey(): String {
     return keyBytes.joinToString("") { "%02x".format(it) }
 }
 
+fun appendConfValue(
+    confFile: Path,
+    confKey: String,
+    confValue: String,
+) {
+    SystemFileSystem.sink(confFile, append = true).buffered().use { confFileSink ->
+        confFileSink.writeString("\n$confKey=$confValue")
+    }
+}
+
 fun computePhoenixdWebhookUrl(
     docker: Boolean,
     httpBindIp: String,
@@ -166,33 +176,32 @@ class Ambrosia : CliktCommand() {
         val httpBindIp by
             option("--http-bind-ip", help = "Bind ip for the http api").defaultLazy {
                 val defaultHttpBindIp = "127.0.0.1"
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nhttp-bind-ip=$defaultHttpBindIp")
-                }
+                appendConfValue(this@Ambrosia.confFile, "http-bind-ip", defaultHttpBindIp)
                 defaultHttpBindIp
             }
         val httpBindPort by
             option("--http-bind-port", help = "Bind port for the http api").int().defaultLazy {
                 val defaultHttpBindPort = 9154
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nhttp-bind-port=$defaultHttpBindPort")
-                }
+                appendConfValue(this@Ambrosia.confFile, "http-bind-port", defaultHttpBindPort.toString())
                 defaultHttpBindPort
             }
         val sslBindPort by
             option("--ssl-bind-port", help = "Bind port for the https api").int().defaultLazy {
                 val defaultSslBindPort = 9443
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nssl-bind-port=$defaultSslBindPort")
-                }
+                appendConfValue(this@Ambrosia.confFile, "ssl-bind-port", defaultSslBindPort.toString())
                 defaultSslBindPort
             }
+        val secretFilePath by
+            option(
+                "--secret-file",
+                help = "Path to a file containing the secret key for the server, takes precedence over --secret",
+                envvar = EnvVars.AMBROSIA_SECRET_FILE,
+            )
         val secret by
             option("--secret", help = "Secret key for the server", envvar = EnvVars.AMBROSIA_SECRET).defaultLazy {
+                secretFilePath?.let { return@defaultLazy File(it).readText().trim() }
                 val generatedServerSecret = SeedGenerator.generateSeed()
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nsecret=$generatedServerSecret")
-                }
+                appendConfValue(this@Ambrosia.confFile, "secret", generatedServerSecret)
                 generatedServerSecret
             }
         val keystorePassword by
@@ -202,9 +211,7 @@ class Ambrosia : CliktCommand() {
                 envvar = EnvVars.AMBROSIA_KEYSTORE_PASSWORD,
             ).defaultLazy {
                 val generatedKeystorePassword = SeedGenerator.generateSeed()
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nkeystore-password=$generatedKeystorePassword")
-                }
+                appendConfValue(this@Ambrosia.confFile, "keystore-password", generatedKeystorePassword)
                 generatedKeystorePassword
             }
         val backupEncryptionKey by
@@ -213,11 +220,9 @@ class Ambrosia : CliktCommand() {
                 help = "Encryption key for unattended backup exports",
                 envvar = EnvVars.AMBROSIA_BACKUP_KEY,
             ).defaultLazy {
-                val generatedKey = generateBackupEncryptionKey()
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use {
-                    it.writeString("\nbackup-encryption-key=$generatedKey")
-                }
-                generatedKey
+                val generatedBackupEncryptionKey = generateBackupEncryptionKey()
+                appendConfValue(this@Ambrosia.confFile, "backup-encryption-key", generatedBackupEncryptionKey)
+                generatedBackupEncryptionKey
             }
         val nwcUri by
             option(
@@ -232,23 +237,28 @@ class Ambrosia : CliktCommand() {
                 envvar = "PHOENIXD_URL",
             ).defaultLazy {
                 val defaultPhoenixdUrl = "http://localhost:9740"
-                SystemFileSystem.sink(this@Ambrosia.confFile, append = true).buffered().use { ambrosiaConfFileSink ->
-                    ambrosiaConfFileSink.writeString("\nphoenixd-url=$defaultPhoenixdUrl")
-                }
+                appendConfValue(this@Ambrosia.confFile, "phoenixd-url", defaultPhoenixdUrl)
                 defaultPhoenixdUrl
             }
+        val phoenixdPasswordFilePath by
+            option(
+                "--phoenixd-password-file",
+                help = "Path to a file containing the http-password for phoenixd API, takes precedence over --phoenixd-password",
+                envvar = "PHOENIXD_PASSWORD_FILE",
+            )
         val phoenixdPassword by
             option(
                 "--phoenixd-password",
                 help = "http-password for phoenixd API",
                 envvar = "PHOENIXD_PASSWORD",
             ).defaultLazy {
+                phoenixdPasswordFilePath?.let { return@defaultLazy File(it).readText().trim() }
                 if (nwcUri != null) return@defaultLazy ""
                 AppConfig.loadConfig()
                 val phoenixdHttpPasswordFromPhoenixConf =
                     AppConfig.getPhoenixProperty("http-password")
                         ?: throw Exception(
-                            "phoenixd http-password on found in phoenix.conf, please provide it with --phoenixd-password or in the phoenix.conf file",
+                            "phoenixd http-password not found in phoenix.conf; provide it via --phoenixd-password or in phoenix.conf",
                         )
                 phoenixdHttpPasswordFromPhoenixConf
             }
@@ -262,18 +272,25 @@ class Ambrosia : CliktCommand() {
             option("--jwt-access-token-expiration", help = "Access token expiration in seconds").default("60")
         val rateLimitRequestsPerMinute by
             option("--rate-limit-requests-per-minute", help = "Global per-IP request limit per minute").default("300")
+        val phoenixdWebhookSecretFilePath by
+            option(
+                "--phoenixd-webhook-secret-file",
+                help = "Path to a file with the phoenixd webhook-secret, takes precedence over --phoenixd-webhook-secret",
+                envvar = "PHOENIXD_WEBHOOK_SECRET_FILE",
+            )
         val phoenixdWebhookSecret by
             option(
                 "--phoenixd-webhook-secret",
                 help = "webhook-secret for phoenixd webhooks",
                 envvar = "PHOENIXD_WEBHOOK_SECRET",
             ).defaultLazy {
+                phoenixdWebhookSecretFilePath?.let { return@defaultLazy File(it).readText().trim() }
                 if (nwcUri != null) return@defaultLazy ""
                 AppConfig.loadConfig()
                 val phoenixdWebhookSecretFromPhoenixConf = AppConfig.getPhoenixProperty("webhook-secret")
                 phoenixdWebhookSecretFromPhoenixConf
                     ?: throw Exception(
-                        "phoenixd webhook-secret not found in phoenix.conf, please provide it with --phoenixd-webhook-secret or set webhook-secret in phoenix.conf",
+                        "phoenixd webhook-secret not found in phoenix.conf; provide it via --phoenixd-webhook-secret or in phoenix.conf",
                     )
             }
         val docker by
@@ -352,6 +369,13 @@ class Ambrosia : CliktCommand() {
                         applicationEnvironment {
                             config =
                                 MapApplicationConfig().apply {
+                                    fun putIfNotBlank(
+                                        configKey: String,
+                                        configValue: String,
+                                    ) {
+                                        if (configValue.isNotBlank()) put(configKey, configValue)
+                                    }
+
                                     put("jwt.accessTokenExpirationSeconds", daemonOptions.jwtAccessTokenExpirationSeconds)
                                     put("rate-limit.requestsPerMinute", daemonOptions.rateLimitRequestsPerMinute)
                                     put("jwt.issuer", TokenService.JWT_ISSUER)
@@ -360,24 +384,9 @@ class Ambrosia : CliktCommand() {
                                     put("secret", daemonOptions.secret)
                                     put("phoenixd-url", daemonOptions.phoenixdUrl)
                                     put("phoenixd-remote", daemonOptions.phoenixdRemote.toString())
-                                    daemonOptions.webPushVapidPublicKey
-                                        .takeIf { webPushOptionValue ->
-                                            webPushOptionValue.isNotBlank()
-                                        }?.let { webPushOptionValue ->
-                                            put("web-push.vapid-public-key", webPushOptionValue)
-                                        }
-                                    daemonOptions.webPushVapidSubject
-                                        .takeIf { webPushOptionValue ->
-                                            webPushOptionValue.isNotBlank()
-                                        }?.let { webPushOptionValue ->
-                                            put("web-push.vapid-subject", webPushOptionValue)
-                                        }
-                                    daemonOptions.webPushEnabled
-                                        .takeIf { webPushOptionValue ->
-                                            webPushOptionValue.isNotBlank()
-                                        }?.let { webPushOptionValue ->
-                                            put("web-push.enabled", webPushOptionValue)
-                                        }
+                                    putIfNotBlank("web-push.vapid-public-key", daemonOptions.webPushVapidPublicKey)
+                                    putIfNotBlank("web-push.vapid-subject", daemonOptions.webPushVapidSubject)
+                                    putIfNotBlank("web-push.enabled", daemonOptions.webPushEnabled)
                                 }
                         },
                     configure = {
@@ -469,7 +478,11 @@ class Ambrosia : CliktCommand() {
     private fun attemptAutoUnlock() {
         if (!SecretsStore.isEncryptionActive()) return
 
-        val autoUnlockPassword = System.getenv("AUTO_UNLOCK_PASSWORD") ?: return
+        val autoUnlockPasswordFilePath = System.getenv("AUTO_UNLOCK_PASSWORD_FILE")
+        val autoUnlockPassword =
+            autoUnlockPasswordFilePath?.let { File(it).readText().trim() }
+                ?: System.getenv("AUTO_UNLOCK_PASSWORD")
+                ?: return
         if (!SecretsStore.unlock(autoUnlockPassword.toCharArray())) {
             System.err.println("AUTO_UNLOCK_PASSWORD is set but incorrect — cannot unlock secrets, aborting startup")
             throw IllegalStateException("Invalid AUTO_UNLOCK_PASSWORD")
@@ -550,15 +563,12 @@ class Ambrosia : CliktCommand() {
     }
 
     private fun readEnvironmentVapidKeysOrNull(): VapidKeys? {
-        val publicKey =
-            System.getenv("WEB_PUSH_VAPID_PUBLIC_KEY")?.takeIf { environmentVariableValue ->
-                environmentVariableValue.isNotBlank()
-            }
-        val privateKey =
-            System.getenv("WEB_PUSH_VAPID_PRIVATE_KEY")?.takeIf { environmentVariableValue ->
-                environmentVariableValue.isNotBlank()
-            }
-        val subject = System.getenv("WEB_PUSH_VAPID_SUBJECT")?.takeIf { environmentVariableValue -> environmentVariableValue.isNotBlank() }
+        fun readNonBlankEnvVar(environmentVariableName: String): String? =
+            System.getenv(environmentVariableName)?.takeIf { environmentVariableValue -> environmentVariableValue.isNotBlank() }
+
+        val publicKey = readNonBlankEnvVar("WEB_PUSH_VAPID_PUBLIC_KEY")
+        val privateKey = readNonBlankEnvVar("WEB_PUSH_VAPID_PRIVATE_KEY")
+        val subject = readNonBlankEnvVar("WEB_PUSH_VAPID_SUBJECT")
 
         if (publicKey == null && privateKey == null && subject == null) {
             return null
