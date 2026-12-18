@@ -1,25 +1,6 @@
-import { render, screen, act } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { SwipeableCartItem } from "../SwipeableCartItem";
-
-jest.mock("framer-motion", () => {
-  const React = require("react");
-  const MockMotionDiv = ({ children, onDragEnd, style, drag, dragConstraints, dragElastic, ...rest }) => {
-    if (onDragEnd) global.__swipeableOnDragEnd = onDragEnd;
-    return React.createElement("div", rest, children);
-  };
-  return {
-    motion: { div: MockMotionDiv },
-    useMotionValue: (initial) => ({ get: () => initial, set: jest.fn() }),
-    useTransform: () => ({ get: () => 0 }),
-    animate: jest.fn(() => Promise.resolve()),
-  };
-});
-
-afterEach(() => {
-  global.__swipeableOnDragEnd = null;
-  jest.clearAllMocks();
-});
 
 describe("SwipeableCartItem", () => {
   describe("non-touch device", () => {
@@ -56,34 +37,44 @@ describe("SwipeableCartItem", () => {
       expect(screen.getByText("summary.swipeDelete")).toBeInTheDocument();
     });
 
-    it("calls onRemove when drag exceeds the delete threshold", async () => {
+    it("calls onRemove when drag exceeds the delete threshold", () => {
+      jest.useFakeTimers();
       const onRemove = jest.fn();
-      render(
+      const { container } = render(
         <SwipeableCartItem onRemove={onRemove} isTouchDevice>
           <div />
         </SwipeableCartItem>,
       );
 
-      await act(async () => {
-        await global.__swipeableOnDragEnd({}, { offset: { x: -150, y: 0 } });
-      });
+      const dragElement = container.querySelector(".relative").lastElementChild;
 
+      fireEvent.touchStart(dragElement, { touches: [{ clientX: 200 }] });
+      fireEvent.touchMove(dragElement, { touches: [{ clientX: 50 }] });
+      fireEvent.touchEnd(dragElement);
+
+      act(() => jest.advanceTimersByTime(200));
       expect(onRemove).toHaveBeenCalled();
+      jest.useRealTimers();
     });
 
-    it("does not call onRemove when drag is within the threshold", async () => {
+    it("does not call onRemove when drag is within the threshold", () => {
+      jest.useFakeTimers();
       const onRemove = jest.fn();
-      render(
+      const { container } = render(
         <SwipeableCartItem onRemove={onRemove} isTouchDevice>
           <div />
         </SwipeableCartItem>,
       );
 
-      await act(async () => {
-        await global.__swipeableOnDragEnd({}, { offset: { x: -50, y: 0 } });
-      });
+      const dragElement = container.querySelector(".relative").lastElementChild;
 
+      fireEvent.touchStart(dragElement, { touches: [{ clientX: 200 }] });
+      fireEvent.touchMove(dragElement, { touches: [{ clientX: 150 }] });
+      fireEvent.touchEnd(dragElement);
+
+      act(() => jest.advanceTimersByTime(200));
       expect(onRemove).not.toHaveBeenCalled();
+      jest.useRealTimers();
     });
   });
 });
