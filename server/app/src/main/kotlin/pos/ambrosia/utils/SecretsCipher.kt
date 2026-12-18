@@ -1,7 +1,10 @@
 package pos.ambrosia.utils
 
+import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator
+import org.bouncycastle.crypto.generators.HKDFBytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
+import org.bouncycastle.crypto.params.HKDFParameters
 import org.bouncycastle.util.encoders.Hex
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -14,12 +17,17 @@ object SecretsCipher {
     private const val ARGON2_MEMORY_KB = 32 * 1024
     private const val ARGON2_PARALLELISM = 1
     private const val AES_KEY_LENGTH_BYTES = 32
+    private const val HKDF_OUTPUT_LENGTH_BYTES = 32
     private const val INITIALIZATION_VECTOR_LENGTH_BYTES = 12
     private const val AUTHENTICATION_TAG_LENGTH_BITS = 128
     private const val ENVELOPE_SEPARATOR = ":"
+    private const val JWT_SIGNING_KEY_LABEL = "ambrosia-jwt-signing-v1"
+    private const val PIN_HASHING_KEY_LABEL = "ambrosia-pin-hashing-v1"
     private val FIELD_ENCRYPTION_KDF_SALT = "ambrosia-pii-field-encryption-salt".toByteArray(Charsets.UTF_8)
     private val secureRandom = SecureRandom()
     private val fieldEncryptionKeysBySecret = ConcurrentHashMap<String, SecretKeySpec>()
+    private val jwtSigningKeysBySecret = ConcurrentHashMap<String, ByteArray>()
+    private val pinPepperKeysBySecret = ConcurrentHashMap<String, ByteArray>()
 
     fun deriveKey(
         unlockPassword: CharArray,
@@ -48,6 +56,33 @@ object SecretsCipher {
     fun deriveFieldEncryptionKey(applicationSecret: String): SecretKeySpec =
         fieldEncryptionKeysBySecret.computeIfAbsent(applicationSecret) {
             deriveKey(applicationSecret.toCharArray(), FIELD_ENCRYPTION_KDF_SALT)
+        }
+
+    private fun deriveHkdfSubkey(
+        applicationSecret: String,
+        label: String,
+    ): ByteArray {
+        val hkdfGenerator = HKDFBytesGenerator(SHA256Digest())
+        hkdfGenerator.init(
+            HKDFParameters.skipExtractParameters(
+                applicationSecret.toByteArray(Charsets.UTF_8),
+                label.toByteArray(Charsets.UTF_8),
+            ),
+        )
+
+        val derivedKeyBytes = ByteArray(HKDF_OUTPUT_LENGTH_BYTES)
+        hkdfGenerator.generateBytes(derivedKeyBytes, 0, HKDF_OUTPUT_LENGTH_BYTES)
+        return derivedKeyBytes
+    }
+
+    fun deriveJwtSigningKey(applicationSecret: String): ByteArray =
+        jwtSigningKeysBySecret.computeIfAbsent(applicationSecret) {
+            deriveHkdfSubkey(applicationSecret, JWT_SIGNING_KEY_LABEL)
+        }
+
+    fun derivePinPepperKey(applicationSecret: String): ByteArray =
+        pinPepperKeysBySecret.computeIfAbsent(applicationSecret) {
+            deriveHkdfSubkey(applicationSecret, PIN_HASHING_KEY_LABEL)
         }
 
     fun encrypt(
