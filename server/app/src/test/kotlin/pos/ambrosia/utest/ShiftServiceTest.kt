@@ -327,6 +327,19 @@ class ShiftServiceTest {
                 cardTicket.ticketDate = "2024-01-10T11:00:00"
             }
 
+            val deletedOrderId = ExposedTestDb.seedOrder(userId, createdAt = "2024-01-10T11:30:00")
+            val deletedTicketId = ExposedTestDb.seedTicket(deletedOrderId, userId)
+            val deletedPaymentId = ExposedTestDb.seedPayment(methodId = cashMethodId, amount = 700.0)
+            ExposedTestDb.seedTicketPayment(deletedPaymentId, deletedTicketId)
+            transaction {
+                val deletedTicket = TicketEntity.findById(UUID.fromString(deletedTicketId))!!
+                deletedTicket.totalAmount = 700.0
+                deletedTicket.tipAmount = 30.0
+                deletedTicket.ticketDate = "2024-01-10T11:30:00"
+                val deletedOrder = OrderEntity.findById(UUID.fromString(deletedOrderId))!!
+                deletedOrder.isDeleted = true
+            }
+
             ExposedTestDb.seedRefund(cashOrderId, refundedAt = "2024-01-10T12:00:00")
             transaction {
                 val order = OrderEntity.findById(UUID.fromString(cashOrderId))!!
