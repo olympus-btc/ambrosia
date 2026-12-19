@@ -13,6 +13,7 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -208,6 +209,35 @@ class FreelanceInvoiceService(
             }
         }
     }
+
+    suspend fun findUnregisteredReceivedPayments(): List<PaymentNotification> =
+        findUnregisteredLightningPaymentHashes().mapNotNull { invoicePaymentHash ->
+            lookUpLightningPayment(invoicePaymentHash)
+                ?.takeIf { incomingPayment -> incomingPayment.isPaid }
+                ?.let { incomingPayment ->
+                    PaymentNotification(
+                        type = PaymentNotification.PAYMENT_RECEIVED_TYPE,
+                        timestamp = incomingPayment.completedAt,
+                        amountSat = incomingPayment.receivedSat,
+                        paymentHash = invoicePaymentHash,
+                        externalId = incomingPayment.externalId,
+                    )
+                }
+        }
+
+    private fun findUnregisteredLightningPaymentHashes(): List<String> =
+        transaction {
+            val invoicePaymentHashes =
+                InvoiceEntity
+                    .find { InvoicesTable.paymentHash.isNotNull() }
+                    .mapNotNull { freelanceInvoice -> freelanceInvoice.paymentHash }
+            val registeredPaymentHashes =
+                PaymentEntity
+                    .find { PaymentsTable.paymentHash inList invoicePaymentHashes }
+                    .mapNotNull { registeredPayment -> registeredPayment.paymentHash }
+                    .toSet()
+            invoicePaymentHashes.filterNot { invoicePaymentHash -> invoicePaymentHash in registeredPaymentHashes }
+        }
 
     private fun findRegisteredLightningPayment(receivedPaymentHash: String): ReceivedInvoicePaymentResult.Registered? =
         transaction {

@@ -43,8 +43,10 @@ import pos.ambrosia.models.phoenix.PayOfferRequest
 import pos.ambrosia.models.phoenix.PayOnchainRequest
 import pos.ambrosia.services.ActiveLightningBackend
 import pos.ambrosia.services.AuthService
+import pos.ambrosia.services.FreelanceInvoiceService
 import pos.ambrosia.services.IncomingLightningPaymentHandler
 import pos.ambrosia.services.LightningBackend
+import pos.ambrosia.services.MissedInvoicePaymentsRecovery
 import pos.ambrosia.services.NwcService
 import pos.ambrosia.services.PaymentService
 import pos.ambrosia.services.PhoenixService
@@ -71,10 +73,16 @@ fun Application.configureWallet() {
     val walletAdminNotificationService =
         WalletAdminNotificationService(createConfiguredAdminNotificationService(environment))
     val incomingLightningPaymentHandler = createConfiguredIncomingLightningPaymentHandler(environment)
-    if (SecretsStore.isLocked()) {
-        SecretsStore.onUnlock { initializeLightningBackend(incomingLightningPaymentHandler) }
-    } else {
+    val missedInvoicePaymentsRecovery =
+        MissedInvoicePaymentsRecovery(FreelanceInvoiceService(environment), incomingLightningPaymentHandler)
+    val startLightningBackend = {
         initializeLightningBackend(incomingLightningPaymentHandler)
+        missedInvoicePaymentsRecovery.start(this)
+    }
+    if (SecretsStore.isLocked()) {
+        SecretsStore.onUnlock { startLightningBackend() }
+    } else {
+        startLightningBackend()
     }
     monitor.subscribe(ApplicationStopping) { ActiveLightningBackend.closeActive() }
 
