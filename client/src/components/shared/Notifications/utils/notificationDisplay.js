@@ -133,6 +133,8 @@ export function getAdminNotificationDisplay(notification, notificationsTranslati
       "the selected amount",
     ),
     status: statusLabel,
+    invoiceNumber: notificationMetadata.invoiceNumber ?? "",
+    clientName: notificationMetadata.clientName ?? "",
   };
   const notificationCopy = getNotificationCopy({
     notification,
