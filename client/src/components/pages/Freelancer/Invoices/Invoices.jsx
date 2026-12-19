@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { addToast, Button, Spinner } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PermissionBlockedMessage } from "@/components/shared/PermissionBlockedMessage";
+import { usePaymentWebsocket } from "@/hooks/usePaymentWebsocket";
 import { RequirePermission } from "@/hooks/usePermission";
 
 import {
@@ -37,6 +38,7 @@ export function Invoices() {
     loadingInvoiceDetail,
     forbidden,
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
@@ -44,9 +46,22 @@ export function Invoices() {
     undoManualPayment,
     clearSelectedInvoice,
   } = useFreelanceInvoices({ skipForbiddenRedirect: true });
+  const { onPayment } = usePaymentWebsocket();
   const { clients } = useFreelanceClients({ skipForbiddenRedirect: true });
   const { currencies } = useCurrencies({ skipForbiddenRedirect: true });
   const { payoutAccounts } = usePayoutAccounts({ skipForbiddenRedirect: true });
+
+  useEffect(() => onPayment(async ({ paymentHash }) => {
+    const paidInvoice = invoices.find((invoice) => invoice.paymentHash && invoice.paymentHash === paymentHash);
+    if (!paidInvoice) return;
+
+    if (selectedInvoice?.id === paidInvoice.id) setIsMarkPaidModalOpen(false);
+    try {
+      await refreshInvoice(paidInvoice.id);
+    } catch {
+      return;
+    }
+  }), [invoices, onPayment, refreshInvoice, selectedInvoice?.id]);
 
   const handleViewInvoice = async (invoice) => {
     setIsDetailModalOpen(true);

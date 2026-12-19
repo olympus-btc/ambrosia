@@ -15,45 +15,63 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
   const [loadError, setLoadError] = useState(null);
   const [forbidden, setForbidden] = useState(false);
 
+  const loadInvoices = useCallback(async () => {
+    const invoicesResponse = await httpClient("/freelance/invoices", { skipForbiddenRedirect });
+    setForbidden(invoicesResponse.status === 403);
+    if (!invoicesResponse.ok) return;
+
+    const invoicesData = await parseJsonResponse(invoicesResponse, []);
+    setInvoices(toArray(invoicesData));
+  }, [skipForbiddenRedirect]);
+
   const fetchInvoices = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
 
     try {
-      const invoicesResponse = await httpClient("/freelance/invoices", { skipForbiddenRedirect });
-      setForbidden(invoicesResponse.status === 403);
-      if (!invoicesResponse.ok) return;
-
-      const invoicesData = await parseJsonResponse(invoicesResponse, []);
-      setInvoices(toArray(invoicesData));
+      await loadInvoices();
     } catch (loadInvoicesError) {
       setLoadError(loadInvoicesError);
     } finally {
       setLoading(false);
     }
-  }, [skipForbiddenRedirect]);
+  }, [loadInvoices]);
+
+  const loadInvoiceDetail = useCallback(async (invoiceId) => {
+    const invoiceDetailResponse = await httpClient(`/freelance/invoices/${invoiceId}`, {
+      skipForbiddenRedirect: true,
+    });
+
+    if (invoiceDetailResponse.ok === false) {
+      throw await buildParsedHttpError(invoiceDetailResponse, "Error loading freelance invoice");
+    }
+
+    return await parseJsonResponse(invoiceDetailResponse, null);
+  }, []);
 
   const fetchInvoiceDetail = useCallback(
     async (invoiceId) => {
       setLoadingInvoiceDetail(true);
 
       try {
-        const invoiceDetailResponse = await httpClient(`/freelance/invoices/${invoiceId}`, {
-          skipForbiddenRedirect: true,
-        });
-
-        if (invoiceDetailResponse.ok === false) {
-          throw await buildParsedHttpError(invoiceDetailResponse, "Error loading freelance invoice");
-        }
-
-        const invoiceDetailData = await parseJsonResponse(invoiceDetailResponse, null);
+        const invoiceDetailData = await loadInvoiceDetail(invoiceId);
         setSelectedInvoice(invoiceDetailData);
         return invoiceDetailData;
       } finally {
         setLoadingInvoiceDetail(false);
       }
     },
-    [],
+    [loadInvoiceDetail],
+  );
+
+  const refreshInvoice = useCallback(
+    async (invoiceId) => {
+      const [refreshedInvoice] = await Promise.all([loadInvoiceDetail(invoiceId), loadInvoices()]);
+      setSelectedInvoice((currentInvoice) => (
+        currentInvoice?.id === invoiceId ? refreshedInvoice : currentInvoice
+      ));
+    },
+    [loadInvoiceDetail, loadInvoices],
   );
 
   const createFreelanceInvoice = useCallback(
@@ -162,6 +180,7 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     forbidden,
     refetch: fetchInvoices,
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
