@@ -3,23 +3,59 @@
 import { Button } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { WarningNotice } from "@/components/shared/WarningNotice";
 import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
 import { RequirePermission } from "@/hooks/usePermission";
 
 import { InvoiceDetailRow } from "./InvoiceDetailRow";
-import { formatInvoiceDateTime } from "./invoiceFormatters";
+import { formatInvoiceAmount, formatInvoiceDateTime } from "./invoiceFormatters";
+import { getInvoicePaidAmountCents, hasUndoablePayment, isInvoiceOverpaid } from "./invoicePayments";
 
-export function InvoicePaymentSummary({ invoicePayment, onUndoPayment }) {
+function InvoicePaymentRows({ invoicePayment, currencyAcronym, showAmount }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
-  if (!invoicePayment) return null;
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <InvoiceDetailRow
+        label={invoiceTranslations("payment.method")}
+        value={getPaymentMethodLabel(invoicePayment.paymentMethodName)}
+      />
+      <InvoiceDetailRow
+        label={invoiceTranslations("payment.paidAt")}
+        value={formatInvoiceDateTime(invoicePayment.paidAt)}
+      />
+      {showAmount && (
+        <InvoiceDetailRow
+          label={invoiceTranslations("amount")}
+          value={formatInvoiceAmount(invoicePayment.amountCents, currencyAcronym)}
+        />
+      )}
+      {invoicePayment.transactionId && (
+        <InvoiceDetailRow
+          label={invoiceTranslations("payment.reference")}
+          value={invoicePayment.transactionId}
+        />
+      )}
+    </div>
+  );
+}
+
+export function InvoicePaymentSummary({ invoice, onUndoPayment }) {
+  const invoiceTranslations = useTranslations("freelanceInvoices");
+  const invoicePayments = invoice?.payments ?? [];
+
+  if (invoicePayments.length === 0) return null;
+
+  const hasSeveralPayments = invoicePayments.length > 1;
 
   return (
-    <div className="rounded-lg border border-gray-200 p-3 space-y-2">
+    <div className="rounded-lg border border-gray-200 p-3 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("payment.title")}</p>
-        {invoicePayment.canBeUndone && (
+        <p className="text-sm font-semibold text-green-900">
+          {invoiceTranslations(hasSeveralPayments ? "payment.severalTitle" : "payment.title")}
+        </p>
+        {hasUndoablePayment(invoice) && (
           <RequirePermission allOf={["invoices_pay"]}>
             <Button
               size="sm"
@@ -32,21 +68,24 @@ export function InvoicePaymentSummary({ invoicePayment, onUndoPayment }) {
           </RequirePermission>
         )}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <InvoiceDetailRow
-          label={invoiceTranslations("payment.method")}
-          value={getPaymentMethodLabel(invoicePayment.paymentMethodName)}
+      {isInvoiceOverpaid(invoice) && (
+        <WarningNotice
+          message={invoiceTranslations("payment.overpaidWarning", {
+            paidAmount: formatInvoiceAmount(getInvoicePaidAmountCents(invoice), invoice.currencyAcronym),
+            totalAmount: formatInvoiceAmount(invoice.totalCents, invoice.currencyAcronym),
+          })}
         />
-        <InvoiceDetailRow
-          label={invoiceTranslations("payment.paidAt")}
-          value={formatInvoiceDateTime(invoicePayment.paidAt)}
-        />
-        {invoicePayment.transactionId && (
-          <InvoiceDetailRow
-            label={invoiceTranslations("payment.reference")}
-            value={invoicePayment.transactionId}
-          />
-        )}
+      )}
+      <div className="divide-y divide-gray-200">
+        {invoicePayments.map((invoicePayment) => (
+          <div key={invoicePayment.id} className="py-3 first:pt-0 last:pb-0">
+            <InvoicePaymentRows
+              invoicePayment={invoicePayment}
+              currencyAcronym={invoice.currencyAcronym}
+              showAmount={hasSeveralPayments}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

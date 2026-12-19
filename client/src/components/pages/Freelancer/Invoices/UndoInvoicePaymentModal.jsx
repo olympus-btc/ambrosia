@@ -5,8 +5,11 @@ import { useRef, useState } from "react";
 import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { hasLightningPayment } from "./invoicePayments";
+
 export function UndoInvoicePaymentModal({ invoice, isOpen, onClose, onConfirm }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
+  const descriptionKey = hasLightningPayment(invoice) ? "undoPayment.keepsLightningDescription" : "undoPayment.description";
   const [isUndoing, setIsUndoing] = useState(false);
   const isUndoingRef = useRef(false);
 
@@ -40,7 +43,7 @@ export function UndoInvoicePaymentModal({ invoice, isOpen, onClose, onConfirm })
       <ModalContent>
         <ModalHeader>{invoiceTranslations("undoPayment.title")}</ModalHeader>
         <ModalBody>
-          <p>{invoiceTranslations("undoPayment.description", { invoiceNumber: invoice?.invoiceNumber ?? "" })}</p>
+          <p>{invoiceTranslations(descriptionKey, { invoiceNumber: invoice?.invoiceNumber ?? "" })}</p>
         </ModalBody>
         <ModalFooter>
           <Button

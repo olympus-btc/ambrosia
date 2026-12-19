@@ -8,6 +8,7 @@ import {
   isInvoicePaid,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
+import { getLatestInvoicePayment } from "./invoicePayments";
 import { buildLightningInvoiceCopyAreaMarkup } from "./lightningInvoiceCopyArea";
 
 export function escapeHtml(valueToEscape) {
@@ -143,10 +144,11 @@ function buildLightningInstructionsMarkup(invoice, documentTranslations) {
 }
 
 function buildPaidInvoiceMarkup(invoice, paidWithMethodLabel, documentTranslations) {
+  const latestInvoicePayment = getLatestInvoicePayment(invoice);
   const paymentRows = [
     [documentTranslations.paidWith, paidWithMethodLabel],
-    [documentTranslations.paidAt, formatInvoiceDateTime(invoice.payment?.paidAt)],
-    [documentTranslations.paymentReference, invoice.payment?.transactionId],
+    [documentTranslations.paidAt, formatInvoiceDateTime(latestInvoicePayment?.paidAt)],
+    [documentTranslations.paymentReference, latestInvoicePayment?.transactionId],
   ].filter(([, paymentValue]) => paymentValue);
 
   return buildPaymentSectionMarkup(documentTranslations.paid, buildPaymentRowsMarkup(paymentRows));

@@ -38,6 +38,8 @@ const freelanceInvoicesEs = {
     iban: "IBAN",
     payment: {
       title: "Pago recibido",
+      severalTitle: "Pagos recibidos",
+      overpaidWarning: "Esta factura recibió {paidAmount} y su total es {totalAmount}. Revisa si debes devolver un pago.",
       method: "Pagada con",
       paidAt: "Fecha de pago",
       reference: "Referencia",
@@ -58,6 +60,7 @@ const freelanceInvoicesEs = {
     undoPayment: {
       title: "Deshacer pago",
       description: "Se quitará el pago de la factura {invoiceNumber} y volverá a quedar sin pagar.",
+      keepsLightningDescription: "Se quitará el pago que registraste a mano en la factura {invoiceNumber}. Seguirá pagada con el pago que recibió tu nodo Lightning.",
       cancelButton: "Cancelar",
       confirmButton: "Deshacer pago",
     },

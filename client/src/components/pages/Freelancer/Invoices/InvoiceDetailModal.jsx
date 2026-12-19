@@ -28,6 +28,7 @@ import {
   isInvoicePaid,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
+import { getLatestInvoicePayment } from "./invoicePayments";
 import { InvoicePaymentSummary } from "./InvoicePaymentSummary";
 import { isLightningInvoiceExpired } from "./lightningInvoiceExpiry";
 
@@ -93,7 +94,7 @@ function LightningPaymentDetails({ invoice }) {
 
 function InvoicePaymentDetails({ invoice, onUndoPayment }) {
   if (isInvoicePaid(invoice)) {
-    return <InvoicePaymentSummary invoicePayment={invoice.payment} onUndoPayment={onUndoPayment} />;
+    return <InvoicePaymentSummary invoice={invoice} onUndoPayment={onUndoPayment} />;
   }
   if (invoice?.paymentMethod === "bank") return <BankPaymentDetails invoice={invoice} />;
   if (invoice?.paymentMethod === "lightning") return <LightningPaymentDetails invoice={invoice} />;
@@ -112,7 +113,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
     const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
       invoice,
       businessConfig,
-      paidWithMethodLabel: getPaymentMethodLabel(invoice.payment?.paymentMethodName),
+      paidWithMethodLabel: getPaymentMethodLabel(getLatestInvoicePayment(invoice)?.paymentMethodName),
       documentTranslations: {
         invoiceTitle: invoiceTranslations("document.invoiceTitle"),
         businessFallbackName: invoiceTranslations("document.businessFallbackName"),

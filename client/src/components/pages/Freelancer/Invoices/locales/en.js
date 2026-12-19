@@ -38,6 +38,8 @@ const freelanceInvoicesEn = {
     iban: "IBAN",
     payment: {
       title: "Payment received",
+      severalTitle: "Payments received",
+      overpaidWarning: "This invoice received {paidAmount} and its total is {totalAmount}. Check whether you should return a payment.",
       method: "Paid with",
       paidAt: "Payment date",
       reference: "Reference",
@@ -58,6 +60,7 @@ const freelanceInvoicesEn = {
     undoPayment: {
       title: "Undo payment",
       description: "The payment for invoice {invoiceNumber} will be removed and the invoice will be unpaid again.",
+      keepsLightningDescription: "The payment you registered by hand for invoice {invoiceNumber} will be removed. It stays paid with the payment your Lightning node received.",
       cancelButton: "Cancel",
       confirmButton: "Undo payment",
     },

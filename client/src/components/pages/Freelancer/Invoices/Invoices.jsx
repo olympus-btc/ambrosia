@@ -18,6 +18,7 @@ import {
 
 import { GenerateInvoiceModal } from "./GenerateInvoiceModal";
 import { InvoiceDetailModal } from "./InvoiceDetailModal";
+import { hasLightningPayment } from "./invoicePayments";
 import { InvoicesList } from "./InvoicesList";
 import { MarkInvoicePaidModal } from "./MarkInvoicePaidModal";
 import { UndoInvoicePaymentModal } from "./UndoInvoicePaymentModal";
@@ -89,7 +90,7 @@ export function Invoices() {
   const handleMarkInvoicePaid = async (manualPaymentRequest) => {
     try {
       const paidInvoice = await registerManualPayment(selectedInvoice.id, manualPaymentRequest);
-      const wasReceivedByLightningNode = paidInvoice?.payment?.canBeUndone === false;
+      const wasReceivedByLightningNode = hasLightningPayment(paidInvoice);
       addToast({
         description: invoiceTranslations(
           wasReceivedByLightningNode ? "toasts.lightningPaymentFound" : "toasts.markPaidSuccess",
