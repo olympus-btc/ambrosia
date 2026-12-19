@@ -21,7 +21,13 @@ data class PaymentNotification(
     val externalId: String? = null,
     val payerNote: String? = null,
     val payerKey: String? = null,
-)
+) {
+    fun isPaymentReceived(): Boolean = type == PAYMENT_RECEIVED_TYPE
+
+    companion object {
+        const val PAYMENT_RECEIVED_TYPE = "payment_received"
+    }
+}
 
 fun Application.configurePaymentWebsocket() {
     routing {
