@@ -43,6 +43,7 @@ import pos.ambrosia.models.phoenix.PayOfferRequest
 import pos.ambrosia.models.phoenix.PayOnchainRequest
 import pos.ambrosia.services.ActiveLightningBackend
 import pos.ambrosia.services.AuthService
+import pos.ambrosia.services.IncomingLightningPaymentHandler
 import pos.ambrosia.services.LightningBackend
 import pos.ambrosia.services.NwcService
 import pos.ambrosia.services.PaymentService
@@ -69,10 +70,11 @@ private val walletPasswordAttemptLockout = AttemptLockoutTracker()
 fun Application.configureWallet() {
     val walletAdminNotificationService =
         WalletAdminNotificationService(createConfiguredAdminNotificationService(environment))
+    val incomingLightningPaymentHandler = createConfiguredIncomingLightningPaymentHandler(environment)
     if (SecretsStore.isLocked()) {
-        SecretsStore.onUnlock { initializeLightningBackend(walletAdminNotificationService) }
+        SecretsStore.onUnlock { initializeLightningBackend(incomingLightningPaymentHandler) }
     } else {
-        initializeLightningBackend(walletAdminNotificationService)
+        initializeLightningBackend(incomingLightningPaymentHandler)
     }
     monitor.subscribe(ApplicationStopping) { ActiveLightningBackend.closeActive() }
 
@@ -93,6 +95,7 @@ fun Application.configureWallet() {
                 walletRateService,
                 refundService,
                 walletAdminNotificationService,
+                incomingLightningPaymentHandler,
             )
         }
     }
@@ -106,6 +109,7 @@ fun Route.wallet(
     walletRateService: WalletRateService,
     refundService: RefundService,
     walletAdminNotificationService: WalletAdminNotificationService,
+    incomingLightningPaymentHandler: IncomingLightningPaymentHandler,
 ) {
     authenticate("auth-jwt") {
         post("/invoice") {
@@ -193,7 +197,11 @@ fun Route.wallet(
                 )
             }
             try {
-                ActiveLightningBackend.reinitializeNwcBackend(trimmedNwcUri, call.application)
+                ActiveLightningBackend.reinitializeNwcBackend(
+                    trimmedNwcUri,
+                    call.application,
+                    incomingLightningPaymentHandler::handle,
+                )
             } catch (exception: Exception) {
                 throw NwcConnectionException(code = "nwc_reconfigure_failed")
             }
@@ -220,7 +228,7 @@ fun Route.wallet(
                 ActiveLightningBackend.startPhoenixPaymentEventsListener(
                     trimmedPhoenixdUrl,
                     trimmedPhoenixdPassword,
-                    buildPhoenixPaymentReceivedHandler(walletAdminNotificationService),
+                    incomingLightningPaymentHandler::handle,
                 )
                 call.respond(HttpStatusCode.OK, Message("Remote phoenixd node configured"))
             } else {
@@ -480,7 +488,7 @@ fun Route.wallet(
     }
 }
 
-private fun Application.initializeLightningBackend(walletAdminNotificationService: WalletAdminNotificationService) {
+private fun Application.initializeLightningBackend(incomingLightningPaymentHandler: IncomingLightningPaymentHandler) {
     val nwcUri = SecretsStore.getSecretOrNull("nwc-uri")
     val phoenixdRemote =
         environment.config
@@ -491,9 +499,7 @@ private fun Application.initializeLightningBackend(walletAdminNotificationServic
 
     if (nwcUri != null) {
         ActiveLightningBackend.set(
-            NwcService.create(nwcUri, this) { paymentNotification ->
-                walletAdminNotificationService.notifyIncomingPaymentReceived(paymentNotification)
-            },
+            NwcService.create(nwcUri, this, incomingLightningPaymentHandler::handle),
         )
         return
     }
@@ -505,18 +511,10 @@ private fun Application.initializeLightningBackend(walletAdminNotificationServic
         ActiveLightningBackend.startPhoenixPaymentEventsListener(
             phoenixdUrl,
             phoenixdPassword,
-            buildPhoenixPaymentReceivedHandler(walletAdminNotificationService),
+            incomingLightningPaymentHandler::handle,
         )
     }
 }
 
 private fun io.ktor.server.application.ApplicationCall.walletActorUserId(): String? =
     principal<JWTPrincipal>()?.getClaim("userId", String::class)
-
-private fun buildPhoenixPaymentReceivedHandler(
-    walletAdminNotificationService: WalletAdminNotificationService,
-): suspend (PaymentNotification) -> Unit =
-    { paymentNotification ->
-        PaymentNotifier.broadcast(paymentNotification)
-        walletAdminNotificationService.notifyIncomingPaymentReceived(paymentNotification)
-    }

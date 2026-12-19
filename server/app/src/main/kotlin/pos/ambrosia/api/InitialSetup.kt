@@ -37,7 +37,6 @@ import pos.ambrosia.services.RolesService
 import pos.ambrosia.services.SecretsStore
 import pos.ambrosia.services.TokenService
 import pos.ambrosia.services.UsersService
-import pos.ambrosia.services.WalletAdminNotificationService
 import pos.ambrosia.utils.InitialSetupException
 import pos.ambrosia.utils.canRestartSelf
 import java.io.File
@@ -185,11 +184,11 @@ fun Route.initialSetupRoutes(backupService: BackupService) {
                 try {
                     SecretsStore.setSecret("nwc-uri", uri)
                     logger.info("NWC URI saved to ambrosia.conf — hot-reloading backend")
-                    val walletAdminNotificationService =
-                        WalletAdminNotificationService(createConfiguredAdminNotificationService(call.application.environment))
-                    ActiveLightningBackend.reinitializeNwcBackend(uri, call.application) { paymentNotification ->
-                        walletAdminNotificationService.notifyIncomingPaymentReceived(paymentNotification)
-                    }
+                    ActiveLightningBackend.reinitializeNwcBackend(
+                        uri,
+                        call.application,
+                        createConfiguredIncomingLightningPaymentHandler(call.application.environment)::handle,
+                    )
                     true
                 } catch (exception: Exception) {
                     logger.error("Failed to save or activate NWC URI: ${exception.message}")

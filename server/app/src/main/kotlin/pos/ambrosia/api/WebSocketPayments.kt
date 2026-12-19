@@ -1,6 +1,7 @@
 package pos.ambrosia.api
 
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationEnvironment
 import io.ktor.server.auth.authenticate
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
@@ -10,6 +11,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import pos.ambrosia.logger
+import pos.ambrosia.services.FreelanceInvoiceService
+import pos.ambrosia.services.IncomingLightningPaymentHandler
+import pos.ambrosia.services.WalletAdminNotificationService
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
@@ -28,6 +32,12 @@ data class PaymentNotification(
         const val PAYMENT_RECEIVED_TYPE = "payment_received"
     }
 }
+
+fun createConfiguredIncomingLightningPaymentHandler(environment: ApplicationEnvironment): IncomingLightningPaymentHandler =
+    IncomingLightningPaymentHandler(
+        freelanceInvoiceService = FreelanceInvoiceService(environment),
+        walletAdminNotificationService = WalletAdminNotificationService(createConfiguredAdminNotificationService(environment)),
+    )
 
 fun Application.configurePaymentWebsocket() {
     routing {
