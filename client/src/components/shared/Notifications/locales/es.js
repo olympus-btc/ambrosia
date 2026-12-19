@@ -67,6 +67,7 @@ const notificationsEs = {
       roleWallet: "Billetera",
       statusFailed: "Fallido",
       statusSuccess: "Exitoso",
+      statusWarning: "Advertencia",
       walletChannelClosedDescription: "{actor} cerró un canal de la billetera.",
       walletChannelClosedTitle: "Canal de billetera cerrado",
       walletFeeBumpedDescription: "{actor} actualizó las comisiones on-chain pendientes.",
