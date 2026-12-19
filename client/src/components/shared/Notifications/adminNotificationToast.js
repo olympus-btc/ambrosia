@@ -1,6 +1,6 @@
 import { addToast } from "@heroui/react";
 
-import { getAdminNotificationDisplay } from "../Notifications/utils/notificationDisplay";
+import { getAdminNotificationDisplay } from "./utils/notificationDisplay";
 
 const FAILED_NOTIFICATION_STATUS = "failed";
 
