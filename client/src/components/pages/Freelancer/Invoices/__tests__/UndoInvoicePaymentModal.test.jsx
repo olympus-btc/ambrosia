@@ -43,4 +43,17 @@ describe("UndoInvoicePaymentModal", () => {
 
     await waitFor(() => expect(confirmButton).toBeEnabled());
   });
+
+  it("explains that the invoice stays paid when the Lightning payment remains", () => {
+    render(
+      <UndoInvoicePaymentModal
+        invoice={{ invoiceNumber: "2026-000001", payments: [{ canBeUndone: true }, { canBeUndone: false }] }}
+        isOpen
+        onClose={jest.fn()}
+        onConfirm={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("undoPayment.keepsLightningDescription")).toBeInTheDocument();
+  });
 });

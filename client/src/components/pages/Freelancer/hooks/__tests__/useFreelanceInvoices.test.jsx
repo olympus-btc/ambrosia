@@ -21,6 +21,7 @@ function FreelanceInvoicesHookTestComponent() {
     error: loadError,
     forbidden,
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
@@ -30,6 +31,7 @@ function FreelanceInvoicesHookTestComponent() {
 
   useEffect(() => {
     hookHandlers.fetchInvoiceDetail = fetchInvoiceDetail;
+    hookHandlers.refreshInvoice = refreshInvoice;
     hookHandlers.createFreelanceInvoice = createFreelanceInvoice;
     hookHandlers.previewFreelanceInvoice = previewFreelanceInvoice;
     hookHandlers.fetchInvoicePaymentMethods = fetchInvoicePaymentMethods;
@@ -37,6 +39,7 @@ function FreelanceInvoicesHookTestComponent() {
     hookHandlers.undoManualPayment = undoManualPayment;
   }, [
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
@@ -58,7 +61,7 @@ function FreelanceInvoicesHookTestComponent() {
 
 describe("useFreelanceInvoices", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
   it("loads freelance invoices on mount", async () => {
@@ -103,6 +106,46 @@ describe("useFreelanceInvoices", () => {
     expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1", {
       skipForbiddenRedirect: true,
     });
+  });
+
+  function mockInvoiceResponses(invoiceById) {
+    httpClient.mockImplementation(async (path) => ({ ok: true, status: 200, path }));
+    parseJsonResponse.mockImplementation(async ({ path }) => (
+      path === "/freelance/invoices" ? Object.values(invoiceById) : invoiceById[path.split("/").at(-1)]
+    ));
+  }
+
+  it("refreshes the list and the open invoice without showing the loading state", async () => {
+    const invoiceById = { "invoice-1": { id: "invoice-1", invoiceNumber: "before payment" } };
+    mockInvoiceResponses(invoiceById);
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+    await act(() => hookHandlers.fetchInvoiceDetail("invoice-1"));
+
+    invoiceById["invoice-1"] = { id: "invoice-1", invoiceNumber: "after payment" };
+    let refreshPromise;
+    act(() => {
+      refreshPromise = hookHandlers.refreshInvoice("invoice-1");
+    });
+    expect(screen.getByTestId("loading")).toHaveTextContent("no");
+    await act(() => refreshPromise);
+
+    expect(screen.getByTestId("first-invoice-number")).toHaveTextContent("after payment");
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("after payment");
+  });
+
+  it("does not replace the open invoice when another one is refreshed", async () => {
+    mockInvoiceResponses({
+      "invoice-1": { id: "invoice-1", invoiceNumber: "2026-0001" },
+      "invoice-2": { id: "invoice-2", invoiceNumber: "2026-0002" },
+    });
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+    await act(() => hookHandlers.fetchInvoiceDetail("invoice-1"));
+
+    await act(() => hookHandlers.refreshInvoice("invoice-2"));
+
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("2026-0001");
   });
 
   it("creates a freelance invoice and refetches the list", async () => {

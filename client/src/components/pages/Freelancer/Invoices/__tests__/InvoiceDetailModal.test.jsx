@@ -81,12 +81,23 @@ const lightningInvoice = {
 const paidLightningInvoice = {
   ...lightningInvoice,
   status: "paid",
-  payment: {
+  payments: [{
+    id: "payment-1",
     paymentMethodName: "Cash",
     transactionId: "receipt-7",
+    amountCents: 15000,
     paidAt: "2026-12-17T10:30:00",
     canBeUndone: true,
-  },
+  }],
+};
+
+const lightningPayment = {
+  id: "payment-2",
+  paymentMethodName: "BTC",
+  transactionId: "lightning-hash",
+  amountCents: 15000,
+  paidAt: "2026-12-18T10:30:00",
+  canBeUndone: false,
 };
 
 describe("InvoiceDetailModal", () => {
@@ -217,7 +228,7 @@ describe("InvoiceDetailModal", () => {
 
     rerender(
       <InvoiceDetailModal
-        invoice={{ ...paidLightningInvoice, payment: { ...paidLightningInvoice.payment, canBeUndone: false } }}
+        invoice={{ ...paidLightningInvoice, payments: [lightningPayment] }}
         isLoading={false}
         isOpen
         onClose={jest.fn()}
@@ -225,6 +236,31 @@ describe("InvoiceDetailModal", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: "payment.undoButton" })).not.toBeInTheDocument();
+  });
+
+  it("lists both payments and warns when the invoice was paid twice", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={{ ...paidLightningInvoice, payments: [...paidLightningInvoice.payments, lightningPayment] }}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+        onUndoPayment={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("payment.severalTitle")).toBeInTheDocument();
+    expect(screen.getByText("payment.overpaidWarning")).toBeInTheDocument();
+    expect(screen.getByText("receipt-7")).toBeInTheDocument();
+    expect(screen.getByText("lightning-hash")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "payment.undoButton" })).toBeInTheDocument();
+  });
+
+  it("does not warn when the invoice was paid once", () => {
+    render(<InvoiceDetailModal invoice={paidLightningInvoice} isLoading={false} isOpen onClose={jest.fn()} />);
+
+    expect(screen.getByText("payment.title")).toBeInTheDocument();
+    expect(screen.queryByText("payment.overpaidWarning")).not.toBeInTheDocument();
   });
 
   it("hides the payment actions without the pay permission", () => {

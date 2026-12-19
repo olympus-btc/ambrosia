@@ -195,7 +195,7 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
           paymentMethod,
           bolt11: "lnbc1invoice",
           payoutSnapshot: JSON.stringify({ clabe: "012345678901234567" }),
-          payment: { paymentMethodName: "Cash", transactionId: "<receipt-7>", paidAt: "2026-12-17T10:30:00" },
+          payments: [{ paymentMethodName: "Cash", transactionId: "<receipt-7>", paidAt: "2026-12-17T10:30:00" }],
           lineItems: [],
         },
       });
