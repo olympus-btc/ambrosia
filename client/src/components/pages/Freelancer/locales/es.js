@@ -1,5 +1,6 @@
 import freelanceClientsEs from "../Clients/locales/es";
 import freelanceInvoicesEs from "../Invoices/locales/es";
+import freelanceLightningInvoiceDescriptionEs from "../LightningInvoiceDescription/locales/es";
 import freelanceProjectsEs from "../Projects/locales/es";
 import freelanceReportsEs from "../Reports/locales/es";
 import freelancerSettingsEs from "../Settings/locales/es";
@@ -12,6 +13,7 @@ const freelancerEs = {
     invoices: "Facturas",
     wallet: "Billetera",
     reports: "Reportes",
+    notifications: "Notificaciones",
     settings: "Configuración",
     logout: "Cerrar sesión",
     menu: "Menú",
@@ -89,6 +91,7 @@ const freelancerEs = {
   },
   ...freelanceClientsEs,
   ...freelanceInvoicesEs,
+  ...freelanceLightningInvoiceDescriptionEs,
   ...freelanceProjectsEs,
   ...freelanceReportsEs,
   ...freelancerSettingsEs,

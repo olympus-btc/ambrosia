@@ -17,6 +17,7 @@ jest.mock("@heroui/react", () => ({
   Popover: ({ children }) => <div>{children}</div>,
   PopoverTrigger: ({ children }) => <div>{children}</div>,
   PopoverContent: ({ children }) => <div>{children}</div>,
+  Tooltip: ({ children, content }) => <div data-testid="tooltip" data-content={content}>{children}</div>,
 }));
 
 jest.mock("lucide-react", () => ({
@@ -30,6 +31,11 @@ describe("TemplateVariablePicker", () => {
   it("renders the trigger button", () => {
     render(<TemplateVariablePicker onSelect={jest.fn()} settingsTranslations={settingsTranslations} />);
     expect(screen.getByRole("button", { name: "templates.variables.title" })).toBeInTheDocument();
+  });
+
+  it("explains the trigger button with a tooltip", () => {
+    render(<TemplateVariablePicker onSelect={jest.fn()} settingsTranslations={settingsTranslations} />);
+    expect(screen.getByTestId("tooltip")).toHaveAttribute("data-content", "templates.variables.tooltip");
   });
 
   it("renders config variable chips", () => {

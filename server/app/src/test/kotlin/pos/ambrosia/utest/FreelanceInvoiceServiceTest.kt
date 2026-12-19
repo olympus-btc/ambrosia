@@ -1,7 +1,9 @@
 package pos.ambrosia.utest
 
 import io.ktor.server.engine.applicationEnvironment
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -11,6 +13,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.db.tables.ClientEntity
 import pos.ambrosia.db.tables.InvoiceEntity
 import pos.ambrosia.db.tables.InvoicePaymentsTable
 import pos.ambrosia.db.tables.InvoicesTable
@@ -23,12 +26,18 @@ import pos.ambrosia.models.Config
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
+import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
+import pos.ambrosia.models.TicketDateFormat
+import pos.ambrosia.models.phoenix.IncomingPayment
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.services.FreelanceInvoiceService
+import pos.ambrosia.services.LightningBackend
 import pos.ambrosia.services.WalletRateService
 import pos.ambrosia.utils.ExposedTestDb
 import pos.ambrosia.utils.FakeLightningBackend
 import pos.ambrosia.utils.InvalidTimeEntryException
+import pos.ambrosia.utils.PhoenixServiceException
+import pos.ambrosia.utils.ResourceNotFoundException
 import pos.ambrosia.utils.testJwtConfig
 import java.io.File
 import java.util.UUID
@@ -87,6 +96,7 @@ class FreelanceInvoiceServiceTest {
         assertEquals("USD", freelanceInvoicePreview.currencyAcronym)
         assertEquals(15_000, freelanceInvoicePreview.totalCents)
         assertEquals("bank", freelanceInvoicePreview.paymentMethod)
+        assertNull(freelanceInvoicePreview.lightningInvoiceDescription)
         assertEquals(2, freelanceInvoicePreview.lineItems.size)
         assertEquals(setOf(10_000, 5_000), freelanceInvoicePreview.lineItems.map { previewLineItem -> previewLineItem.amountCents }.toSet())
         assertFalse(timeEntryIsLocked(firstTimeEntryId))
@@ -337,6 +347,113 @@ class FreelanceInvoiceServiceTest {
         assertNull(fakeLightningBackend.lastCreateInvoiceRequest)
     }
 
+    @Test
+    fun `describes the lightning invoice with the configured template and the saved invoice number`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        configureLightningInvoiceDescription("{{config.businessName}} {{invoice.number}} {{invoice.periodStart}}")
+
+        val createdFreelanceInvoice =
+            runBlocking {
+                freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+            }
+
+        assertEquals(
+            "Alice Freelance ${createdFreelanceInvoice.invoiceNumber} 2026-08-17",
+            fakeLightningBackend.lastCreateInvoiceRequest?.description,
+        )
+    }
+
+    @Test
+    fun `describes the lightning invoice with the client template over the configured one`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        configureLightningInvoiceDescription("{{config.businessName}}")
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work {{invoice.total}}")
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals("Design work 100.00 USD", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `describes the lightning invoice with the default template when nothing is configured`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(lightningInvoiceRequest(clientId = clientId))
+        }
+
+        assertEquals("2026-000001 (17/08/2026 - 23/08/2026)", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `previews the same description the lightning invoice is created with`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        val invoiceRequest = lightningInvoiceRequest(clientId = clientId)
+
+        val freelanceInvoicePreview = freelanceInvoiceService.previewDraftInvoice(invoiceRequest)
+        runBlocking { freelanceInvoiceService.createDraftInvoice(invoiceRequest) }
+
+        assertNotNull(freelanceInvoicePreview.lightningInvoiceDescription)
+        assertEquals(
+            freelanceInvoicePreview.lightningInvoiceDescription,
+            fakeLightningBackend.lastCreateInvoiceRequest?.description,
+        )
+    }
+
+    @Test
+    fun `describes the lightning invoice with the requested description over the client template`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work")
+        val invoiceRequest =
+            lightningInvoiceRequest(clientId = clientId)
+                .copy(lightningInvoiceDescription = " Logo redesign {{invoice.number}} ")
+
+        runBlocking { freelanceInvoiceService.createDraftInvoice(invoiceRequest) }
+
+        assertEquals("Logo redesign {{invoice.number}}", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    @Test
+    fun `falls back to the template when the requested description is blank`() {
+        val clientId = seedLightningClientWithBillableTimeEntry()
+        setClientLightningInvoiceDescriptionTemplate(clientId, "Design work")
+
+        runBlocking {
+            freelanceInvoiceService.createDraftInvoice(
+                lightningInvoiceRequest(clientId = clientId).copy(lightningInvoiceDescription = "   "),
+            )
+        }
+
+        assertEquals("Design work", fakeLightningBackend.lastCreateInvoiceRequest?.description)
+    }
+
+    private fun configureLightningInvoiceDescription(descriptionTemplate: String) {
+        ConfigService().updateConfig(
+            Config(
+                businessType = "freelancer",
+                businessName = "Alice Freelance",
+                businessAddress = null,
+                businessPhone = null,
+                businessEmail = null,
+                businessTaxId = null,
+                businessLogoUrl = null,
+                lightningInvoiceDescriptionTemplate = descriptionTemplate,
+                lightningInvoiceDescriptionDateFormat = TicketDateFormat.YEAR_MONTH_DAY,
+            ),
+        )
+    }
+
+    private fun setClientLightningInvoiceDescriptionTemplate(
+        clientId: String,
+        descriptionTemplate: String,
+    ) {
+        transaction {
+            ClientEntity.findById(UUID.fromString(clientId))?.lightningInvoiceDescriptionTemplate = descriptionTemplate
+        }
+    }
+
     private fun seedLightningClientWithBillableTimeEntry(): String {
         val currencyId = ExposedTestDb.seedCurrency("USD")
         val clientId = ExposedTestDb.seedFreelanceClient(currencyId = currencyId, paymentMethod = "lightning")
@@ -456,6 +573,192 @@ class FreelanceInvoiceServiceTest {
             runBlocking {
                 unpaidFreelanceInvoiceService.payFreelanceInvoice(createdFreelanceInvoice.id, PayFreelanceInvoiceRequest())
             }
+        }
+    }
+
+    @Test
+    fun `registers a manual payment with the chosen method for a bank invoice`() {
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+        val invoiceId = createInvoice(paymentMethod = "bank")
+
+        val paidInvoice =
+            runBlocking {
+                freelanceInvoiceService.registerManualPayment(
+                    invoiceId,
+                    RegisterManualInvoicePaymentRequest(cashMethodId, transactionId = "  receipt-7  "),
+                )
+            }
+
+        val invoicePayment = assertNotNull(paidInvoice.payment)
+        assertEquals("paid", paidInvoice.status)
+        assertEquals("Cash", invoicePayment.paymentMethodName)
+        assertEquals("receipt-7", invoicePayment.transactionId)
+        assertTrue(invoicePayment.canBeUndone)
+        assertEquals(listOf("Cash"), paymentMethodNamesForInvoice(invoiceId))
+    }
+
+    @Test
+    fun `marks invoices as paid when their total is not exact in floating point`() {
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+
+        listOf(29, 57, 113, 116).forEach { totalCents ->
+            val invoiceId = createInvoice(paymentMethod = "bank", hourlyRateCents = totalCents)
+            val paidInvoice =
+                runBlocking {
+                    freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                }
+
+            assertEquals(totalCents, paidInvoice.totalCents)
+            assertEquals("paid", paidInvoice.status)
+        }
+    }
+
+    @Test
+    fun `registers a manual payment for a lightning invoice the node has not received`() {
+        val bankTransferMethodId = ExposedTestDb.seedPaymentMethod("Bank Transfer")
+        val unpaidInvoiceService = invoiceServiceWith(FakeLightningBackend("unpaid-hash", incomingPaymentIsPaid = false))
+        val invoiceId = createInvoice(paymentMethod = "lightning", invoiceService = unpaidInvoiceService)
+
+        val paidInvoice =
+            runBlocking {
+                unpaidInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(bankTransferMethodId))
+            }
+
+        val invoicePayment = assertNotNull(paidInvoice.payment)
+        assertEquals("paid", paidInvoice.status)
+        assertEquals("Bank Transfer", invoicePayment.paymentMethodName)
+        assertNull(invoicePayment.transactionId)
+        assertTrue(invoicePayment.canBeUndone)
+        assertNull(transaction { PaymentEntity.all().single().paymentHash })
+    }
+
+    @Test
+    fun `records the real lightning payment when the node already received it`() {
+        ExposedTestDb.seedPaymentMethod("BTC")
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+        val invoiceId = createInvoice(paymentMethod = "lightning")
+
+        val paidInvoice =
+            runBlocking {
+                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            }
+
+        val invoicePayment = assertNotNull(paidInvoice.payment)
+        assertEquals("BTC", invoicePayment.paymentMethodName)
+        assertFalse(invoicePayment.canBeUndone)
+        transaction {
+            val recordedPayment = PaymentEntity.all().single()
+            assertEquals("freelance-payment-hash", recordedPayment.paymentHash)
+            assertEquals(25_000, recordedPayment.satoshiAmount)
+        }
+        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.undoManualPayment(invoiceId) }
+        assertEquals("paid", freelanceInvoiceService.getFreelanceInvoiceById(invoiceId)?.status)
+    }
+
+    @Test
+    fun `registers a manual payment when the lightning node fails`() {
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+        val failingInvoiceService =
+            invoiceServiceWith(lightningBackendWithLookup { throw PhoenixServiceException("Node is down") })
+        val invoiceId = createInvoice(paymentMethod = "lightning", invoiceService = failingInvoiceService)
+
+        val paidInvoice =
+            runBlocking {
+                failingInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            }
+
+        assertEquals("paid", paidInvoice.status)
+        assertEquals("Cash", paidInvoice.payment?.paymentMethodName)
+    }
+
+    @Test
+    fun `registers a manual payment when the lightning node does not answer`() =
+        runTest {
+            val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+            val silentInvoiceService = invoiceServiceWith(lightningBackendWithLookup { awaitCancellation() })
+            val invoiceId = createInvoice(paymentMethod = "lightning", invoiceService = silentInvoiceService)
+
+            val paidInvoice =
+                silentInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+
+            assertEquals("paid", paidInvoice.status)
+        }
+
+    @Test
+    fun `rejects a manual payment for a paid invoice or an unknown method`() {
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+        val invoiceId = createInvoice(paymentMethod = "bank")
+
+        assertFailsWith<ResourceNotFoundException> {
+            runBlocking {
+                freelanceInvoiceService.registerManualPayment(
+                    invoiceId,
+                    RegisterManualInvoicePaymentRequest(UUID.randomUUID().toString()),
+                )
+            }
+        }
+        runBlocking {
+            freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+        }
+        assertFailsWith<InvalidTimeEntryException> {
+            runBlocking {
+                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            }
+        }
+        assertEquals(listOf("Cash"), paymentMethodNamesForInvoice(invoiceId))
+    }
+
+    @Test
+    fun `undoes a manual payment and lets the invoice be paid again`() {
+        val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+        val invoiceId = createInvoice(paymentMethod = "bank")
+        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.undoManualPayment(invoiceId) }
+        runBlocking {
+            freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+        }
+
+        val unpaidInvoice = freelanceInvoiceService.undoManualPayment(invoiceId)
+
+        assertEquals("generated", unpaidInvoice.status)
+        assertNull(unpaidInvoice.payment)
+        assertEquals(0, transaction { PaymentEntity.all().count() })
+        assertTrue(transaction { TimeEntryEntity.all().all { timeEntry -> timeEntry.isLocked } })
+
+        val paidAgainInvoice =
+            runBlocking {
+                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            }
+        assertEquals("paid", paidAgainInvoice.status)
+    }
+
+    private fun invoiceServiceWith(lightningBackend: LightningBackend) =
+        FreelanceInvoiceService(environment, lightningBackend, WalletRateService())
+
+    private fun lightningBackendWithLookup(lookupIncomingPayment: suspend () -> IncomingPayment): LightningBackend =
+        object : LightningBackend by FakeLightningBackend("lookup-hash") {
+            override suspend fun getIncomingPayment(paymentHash: String): IncomingPayment = lookupIncomingPayment()
+        }
+
+    private fun createInvoice(
+        paymentMethod: String,
+        hourlyRateCents: Int = 10_000,
+        invoiceService: FreelanceInvoiceService = freelanceInvoiceService,
+    ): String {
+        val payoutAccountId = if (paymentMethod == "bank") ExposedTestDb.seedPayoutAccount() else null
+        val clientId = ExposedTestDb.seedFreelanceClient(paymentMethod = paymentMethod, payoutAccountId = payoutAccountId)
+        val projectId = ExposedTestDb.seedFreelanceProject(clientId = clientId, hourlyRateCents = hourlyRateCents)
+        ExposedTestDb.seedTimeEntry(projectId, ExposedTestDb.seedTask("Development"), entryDate = "2026-08-19", durationMinutes = 60)
+        return runBlocking {
+            invoiceService
+                .createDraftInvoice(
+                    CreateFreelanceInvoiceRequest(
+                        clientId = clientId,
+                        periodStart = "2026-08-17",
+                        periodEnd = "2026-08-23",
+                        exchangeRate = 50_000.0,
+                        exchangeRateCurrency = "USD",
+                    ),
+                ).id
         }
     }
 

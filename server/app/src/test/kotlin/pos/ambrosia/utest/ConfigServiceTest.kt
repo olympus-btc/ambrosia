@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import pos.ambrosia.models.Config
+import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.services.ConfigService
 import pos.ambrosia.utils.ExposedTestDb
 import java.io.File
@@ -179,6 +180,28 @@ class ConfigServiceTest {
             )
 
             assertEquals(30, service.getConfig()?.lightningInvoiceExpiryDays)
+        }
+
+    @Test
+    fun `updateConfig persists the lightning invoice description settings`() =
+        runBlocking {
+            service.updateConfig(
+                Config(
+                    businessType = "freelancer",
+                    businessName = "Test Freelancer",
+                    businessAddress = null,
+                    businessPhone = null,
+                    businessEmail = null,
+                    businessTaxId = null,
+                    businessLogoUrl = null,
+                    lightningInvoiceDescriptionTemplate = "{{client.name}} {{invoice.number}}",
+                    lightningInvoiceDescriptionDateFormat = TicketDateFormat.YEAR_MONTH_DAY,
+                ),
+            )
+
+            val savedConfig = service.getConfig()
+            assertEquals("{{client.name}} {{invoice.number}}", savedConfig?.lightningInvoiceDescriptionTemplate)
+            assertEquals(TicketDateFormat.YEAR_MONTH_DAY, savedConfig?.lightningInvoiceDescriptionDateFormat)
         }
 
     @Test

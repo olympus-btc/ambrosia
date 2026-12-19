@@ -1,6 +1,10 @@
 package pos.ambrosia.services
 
 import io.ktor.server.application.ApplicationEnvironment
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -11,6 +15,7 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -34,17 +39,24 @@ import pos.ambrosia.db.tables.TaskEntity
 import pos.ambrosia.db.tables.TasksTable
 import pos.ambrosia.db.tables.TimeEntriesTable
 import pos.ambrosia.db.tables.TimeEntryEntity
+import pos.ambrosia.logger
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoiceLineItemResponse
+import pos.ambrosia.models.FreelanceInvoicePaymentResponse
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.FreelanceInvoicePreviewLineItemResponse
 import pos.ambrosia.models.FreelanceInvoicePreviewResponse
 import pos.ambrosia.models.FreelanceInvoiceResponse
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
+import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
+import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.models.WalletInvoiceRate
 import pos.ambrosia.models.phoenix.CreateInvoiceRequest
+import pos.ambrosia.models.phoenix.IncomingPayment
 import pos.ambrosia.utils.Bolt11Decoder
 import pos.ambrosia.utils.InvalidTimeEntryException
+import pos.ambrosia.utils.LightningInvoiceDescription
+import pos.ambrosia.utils.LightningInvoiceDescriptionData
 import pos.ambrosia.utils.LightningInvoiceExpiry
 import pos.ambrosia.utils.ResourceNotFoundException
 import pos.ambrosia.utils.SecretsCipher
@@ -55,6 +67,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 class FreelanceInvoiceService(
     private val environment: ApplicationEnvironment,
@@ -62,6 +76,7 @@ class FreelanceInvoiceService(
     private val walletRateService: WalletRateService = WalletRateService(),
     private val configService: ConfigService = ConfigService(),
 ) {
+    private val draftInvoiceCreationMutex = Mutex()
     private val fieldEncryptionKey by lazy { SecretsCipher.deriveFieldEncryptionKey(environment.config.property("secret").getString()) }
 
     fun previewDraftInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): FreelanceInvoicePreviewResponse {
@@ -69,7 +84,10 @@ class FreelanceInvoiceService(
         return toFreelanceInvoicePreviewResponse(preparedFreelanceInvoice)
     }
 
-    suspend fun createDraftInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): FreelanceInvoiceResponse {
+    suspend fun createDraftInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): FreelanceInvoiceResponse =
+        draftInvoiceCreationMutex.withLock { createNumberedDraftInvoice(createFreelanceInvoiceRequest) }
+
+    private suspend fun createNumberedDraftInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): FreelanceInvoiceResponse {
         val preparedFreelanceInvoice = prepareDraftFreelanceInvoice(createFreelanceInvoiceRequest)
         val lightningInvoiceData = createLightningInvoiceIfNeeded(preparedFreelanceInvoice, createFreelanceInvoiceRequest)
         val createdFreelanceInvoice = persistDraftFreelanceInvoice(preparedFreelanceInvoice, lightningInvoiceData)
@@ -101,6 +119,47 @@ class FreelanceInvoiceService(
 
         return persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
     }
+
+    suspend fun registerManualPayment(
+        freelanceInvoiceId: String,
+        registerManualInvoicePaymentRequest: RegisterManualInvoicePaymentRequest,
+    ): FreelanceInvoiceResponse {
+        val preparedFreelanceInvoicePayment = prepareFreelanceInvoicePayment(freelanceInvoiceId)
+        val manualPaymentMethodName = findPaymentMethodName(registerManualInvoicePaymentRequest.paymentMethodId)
+        val receivedLightningPayment = findReceivedLightningPayment(preparedFreelanceInvoicePayment)
+        val verifiedFreelanceInvoicePayment =
+            if (receivedLightningPayment != null) {
+                buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, receivedLightningPayment)
+            } else {
+                VerifiedFreelanceInvoicePayment(
+                    paymentMethodName = manualPaymentMethodName,
+                    transactionId = registerManualInvoicePaymentRequest.transactionId?.trim().orEmpty(),
+                    amountCents = preparedFreelanceInvoicePayment.remainingCents,
+                )
+            }
+
+        return persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
+    }
+
+    fun undoManualPayment(freelanceInvoiceId: String): FreelanceInvoiceResponse =
+        transaction {
+            val freelanceInvoice =
+                InvoiceEntity.findById(parseUuid(freelanceInvoiceId, "freelanceInvoiceId"))
+                    ?: throw ResourceNotFoundException("Freelance invoice not found")
+            if (freelanceInvoice.status != "paid") {
+                throw InvalidTimeEntryException("Freelance invoice is not paid")
+            }
+            val freelancePayments = findFreelancePayments(freelanceInvoice)
+            if (!canUndoPayments(freelancePayments)) {
+                throw InvalidTimeEntryException("Only manually registered payments can be undone")
+            }
+
+            InvoicePaymentsTable.deleteWhere { invoiceId eq freelanceInvoice.id }
+            freelancePayments.forEach { freelancePayment -> freelancePayment.delete() }
+            freelanceInvoice.status = "generated"
+
+            toFreelanceInvoiceResponse(freelanceInvoice)
+        }
 
     private fun prepareDraftFreelanceInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): PreparedFreelanceInvoice =
         transaction {
@@ -173,25 +232,71 @@ class FreelanceInvoiceService(
                             preparedLineItem.taskName
                         },
                     )
+            val invoiceNumber = nextInvoiceNumber(periodStartDate.year)
+            val totalCents = preparedLineItems.sumOf { preparedLineItem -> preparedLineItem.amountCents }
             PreparedFreelanceInvoice(
                 invoiceYear = periodStartDate.year,
+                invoiceNumber = invoiceNumber,
                 clientId = requestedClient.id.value,
                 currencyId = requestedClient.currencyId.value,
                 periodStart = periodStartDate.toString(),
                 periodEnd = periodEndDate.toString(),
-                totalCents = preparedLineItems.sumOf { preparedLineItem -> preparedLineItem.amountCents },
+                totalCents = totalCents,
                 payoutSnapshot = buildPayoutSnapshot(requestedClient, createFreelanceInvoiceRequest.payoutAccountId),
                 paymentMethod = requestedClient.paymentMethod,
+                lightningInvoiceDescription =
+                    resolveLightningInvoiceDescription(
+                        client = requestedClient,
+                        requestedDescription = createFreelanceInvoiceRequest.lightningInvoiceDescription,
+                        invoiceNumber = invoiceNumber,
+                        periodStartDate = periodStartDate,
+                        periodEndDate = periodEndDate,
+                        totalCents = totalCents,
+                    ),
                 lineItems = preparedLineItems,
                 timeEntryIds = uninvoicedTimeEntries.map { timeEntry -> timeEntry.id.value },
             )
         }
 
+    private fun resolveLightningInvoiceDescription(
+        client: ClientEntity,
+        requestedDescription: String?,
+        invoiceNumber: String,
+        periodStartDate: LocalDate,
+        periodEndDate: LocalDate,
+        totalCents: Int,
+    ): String? {
+        if (client.paymentMethod != "lightning") return null
+        if (!requestedDescription.isNullOrBlank()) return requestedDescription.trim()
+
+        val businessConfig = configService.getConfig()
+        val currency =
+            CurrencyEntity.findById(client.currencyId)
+                ?: throw ResourceNotFoundException("Currency not found")
+        return LightningInvoiceDescription.render(
+            template =
+                client.lightningInvoiceDescriptionTemplate
+                    ?: businessConfig?.lightningInvoiceDescriptionTemplate
+                    ?: LightningInvoiceDescription.DEFAULT_TEMPLATE,
+            dateFormat = businessConfig?.lightningInvoiceDescriptionDateFormat ?: TicketDateFormat.DAY_MONTH_YEAR,
+            descriptionData =
+                LightningInvoiceDescriptionData(
+                    businessName = businessConfig?.businessName.orEmpty(),
+                    clientName = client.name,
+                    invoiceNumber = invoiceNumber,
+                    periodStart = periodStartDate,
+                    periodEnd = periodEndDate,
+                    totalCents = totalCents,
+                    currencyAcronym = currency.acronym,
+                ),
+        )
+    }
+
     private suspend fun createLightningInvoiceIfNeeded(
         preparedFreelanceInvoice: PreparedFreelanceInvoice,
         createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest,
     ): LightningFreelanceInvoiceData? {
-        if (preparedFreelanceInvoice.paymentMethod != "lightning") return null
+        val lightningInvoiceDescription = preparedFreelanceInvoice.lightningInvoiceDescription ?: return null
 
         val exchangeRate =
             createFreelanceInvoiceRequest.exchangeRate
@@ -207,7 +312,7 @@ class FreelanceInvoiceService(
         val createdLightningInvoice =
             lightningBackend.createInvoice(
                 CreateInvoiceRequest(
-                    description = "Freelance invoice ${preparedFreelanceInvoice.periodStart} to ${preparedFreelanceInvoice.periodEnd}",
+                    description = lightningInvoiceDescription,
                     amountSat = satoshiAmount,
                     expirySeconds = LightningInvoiceExpiry.toSeconds(lightningInvoiceExpiryDays),
                     exchangeRate = exchangeRate,
@@ -246,7 +351,7 @@ class FreelanceInvoiceService(
             val draftFreelanceInvoice =
                 InvoiceEntity.new(UUID.randomUUID()) {
                     invoiceYear = preparedFreelanceInvoice.invoiceYear
-                    invoiceNumber = nextInvoiceNumber(preparedFreelanceInvoice.invoiceYear)
+                    invoiceNumber = preparedFreelanceInvoice.invoiceNumber
                     clientId = EntityID(preparedFreelanceInvoice.clientId, ClientsTable)
                     status = "generated"
                     currencyId = EntityID(preparedFreelanceInvoice.currencyId, CurrencyTable)
@@ -321,6 +426,7 @@ class FreelanceInvoiceService(
                 totalCents = preparedFreelanceInvoice.totalCents,
                 payoutSnapshot = SecretsCipher.decryptOrNull(preparedFreelanceInvoice.payoutSnapshot, fieldEncryptionKey),
                 paymentMethod = preparedFreelanceInvoice.paymentMethod,
+                lightningInvoiceDescription = preparedFreelanceInvoice.lightningInvoiceDescription,
                 lineItems =
                     preparedFreelanceInvoice.lineItems.map { preparedLineItem ->
                         FreelanceInvoicePreviewLineItemResponse(
@@ -400,10 +506,27 @@ class FreelanceInvoiceService(
                 invoiceId = freelanceInvoice.id.value,
                 currencyId = freelanceInvoice.currencyId.value,
                 totalCents = freelanceInvoice.totalCents,
+                remainingCents = freelanceInvoice.totalCents - calculatePaidAmountCents(freelanceInvoice),
                 paymentMethod = freelanceInvoice.paymentMethod,
                 paymentHash = freelanceInvoice.paymentHash,
             )
         }
+
+    private suspend fun findReceivedLightningPayment(preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment): IncomingPayment? {
+        val invoicePaymentHash = preparedFreelanceInvoicePayment.paymentHash ?: return null
+        val incomingFreelancePayment =
+            withTimeoutOrNull(LIGHTNING_PAYMENT_LOOKUP_TIMEOUT) {
+                try {
+                    lightningBackend.getIncomingPayment(invoicePaymentHash)
+                } catch (cancellationException: CancellationException) {
+                    throw cancellationException
+                } catch (lookupException: Exception) {
+                    logger.warn("Could not check the Lightning payment of a freelance invoice: ${lookupException.message}")
+                    null
+                }
+            }
+        return incomingFreelancePayment?.takeIf { incomingPayment -> incomingPayment.isPaid }
+    }
 
     private suspend fun verifyLightningFreelanceInvoicePayment(
         preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
@@ -415,6 +538,14 @@ class FreelanceInvoiceService(
         if (!incomingFreelancePayment.isPaid) {
             throw InvalidTimeEntryException("Freelance invoice has not been paid")
         }
+        return buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, incomingFreelancePayment)
+    }
+
+    private fun buildVerifiedLightningPayment(
+        preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
+        incomingFreelancePayment: IncomingPayment,
+    ): VerifiedFreelanceInvoicePayment {
+        val invoicePaymentHash = preparedFreelanceInvoicePayment.paymentHash ?: incomingFreelancePayment.paymentHash
         val walletRateByPaymentHash = walletRateService.getRatesByPaymentHashes(listOf(invoicePaymentHash))
         val walletRate = walletRateByPaymentHash[invoicePaymentHash]
 
@@ -537,18 +668,48 @@ class FreelanceInvoiceService(
             }
     }
 
-    private fun calculatePaidAmountCents(freelanceInvoice: InvoiceEntity): Int {
+    private fun calculatePaidAmountCents(freelanceInvoice: InvoiceEntity): Int =
+        findFreelancePayments(freelanceInvoice)
+            .sumOf { freelancePayment -> (freelancePayment.amount * 100).roundToInt() }
+
+    private fun findFreelancePayments(freelanceInvoice: InvoiceEntity): List<PaymentEntity> {
         val freelancePaymentIds =
             InvoicePaymentsTable
                 .selectAll()
                 .where { InvoicePaymentsTable.invoiceId eq freelanceInvoice.id }
                 .map { invoicePaymentRow -> invoicePaymentRow[InvoicePaymentsTable.paymentId] }
-        if (freelancePaymentIds.isEmpty()) return 0
+        if (freelancePaymentIds.isEmpty()) return emptyList()
 
         return PaymentEntity
             .find { PaymentsTable.id inList freelancePaymentIds }
-            .sumOf { freelancePayment -> (freelancePayment.amount * 100).toInt() }
+            .toList()
     }
+
+    private fun canUndoPayments(freelancePayments: List<PaymentEntity>): Boolean =
+        freelancePayments.isNotEmpty() && freelancePayments.all { freelancePayment -> freelancePayment.paymentHash == null }
+
+    private fun toFreelanceInvoicePaymentResponse(freelanceInvoice: InvoiceEntity): FreelanceInvoicePaymentResponse? {
+        if (freelanceInvoice.status != "paid") return null
+
+        val freelancePayments = findFreelancePayments(freelanceInvoice)
+        val latestFreelancePayment = freelancePayments.maxByOrNull { freelancePayment -> freelancePayment.date } ?: return null
+        val paymentMethod =
+            PaymentMethodEntity.findById(latestFreelancePayment.methodId)
+                ?: throw ResourceNotFoundException("Payment method not found")
+
+        return FreelanceInvoicePaymentResponse(
+            paymentMethodName = paymentMethod.name,
+            transactionId = latestFreelancePayment.transactionId.takeIf { transactionId -> transactionId.isNotBlank() },
+            paidAt = latestFreelancePayment.date,
+            canBeUndone = canUndoPayments(freelancePayments),
+        )
+    }
+
+    private fun findPaymentMethodName(paymentMethodId: String): String =
+        transaction {
+            PaymentMethodEntity.findById(parseUuid(paymentMethodId, "paymentMethodId"))?.name
+                ?: throw ResourceNotFoundException("Payment method not found")
+        }
 
     private fun findPaymentMethodId(paymentMethodName: String): EntityID<UUID> =
         PaymentMethodEntity
@@ -608,6 +769,7 @@ class FreelanceInvoiceService(
             paymentHash = invoice.paymentHash,
             bolt11 = invoice.bolt11,
             lightningInvoiceExpiresAt = Bolt11Decoder.extractExpiresAtMillis(invoice.bolt11),
+            payment = toFreelanceInvoicePaymentResponse(invoice),
             createdAt = invoice.createdAt,
             lineItems =
                 resolvedInvoiceLineItems.map { invoiceLineItem ->
@@ -644,6 +806,7 @@ class FreelanceInvoiceService(
 
     private data class PreparedFreelanceInvoice(
         val invoiceYear: Int,
+        val invoiceNumber: String,
         val clientId: UUID,
         val currencyId: UUID,
         val periodStart: String,
@@ -651,6 +814,7 @@ class FreelanceInvoiceService(
         val totalCents: Int,
         val payoutSnapshot: String?,
         val paymentMethod: String,
+        val lightningInvoiceDescription: String?,
         val lineItems: List<PreparedFreelanceInvoiceLineItem>,
         val timeEntryIds: List<UUID>,
     )
@@ -678,6 +842,7 @@ class FreelanceInvoiceService(
         val invoiceId: UUID,
         val currencyId: UUID,
         val totalCents: Int,
+        val remainingCents: Int,
         val paymentMethod: String,
         val paymentHash: String?,
     )
@@ -694,6 +859,7 @@ class FreelanceInvoiceService(
     )
 
     companion object {
+        private val LIGHTNING_PAYMENT_LOOKUP_TIMEOUT = 5.seconds
         private val isoDatePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
 
         private fun parseUuid(
