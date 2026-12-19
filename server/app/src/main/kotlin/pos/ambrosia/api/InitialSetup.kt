@@ -216,6 +216,11 @@ fun Route.initialSetupRoutes(backupService: BackupService) {
                         trimmedPhoenixdUrl,
                         isRemote = true,
                     )
+                    ActiveLightningBackend.startPhoenixPaymentEventsListener(
+                        trimmedPhoenixdUrl,
+                        phoenixdPassword,
+                        createConfiguredIncomingLightningPaymentHandler(call.application.environment)::handle,
+                    )
                     true
                 } catch (exception: Exception) {
                     logger.error("Failed to save or activate remote phoenixd node: ${exception.message}")
