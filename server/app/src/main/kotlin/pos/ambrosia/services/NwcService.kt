@@ -14,7 +14,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import pos.ambrosia.api.PaymentNotification
-import pos.ambrosia.api.PaymentNotifier
 import pos.ambrosia.logger
 import pos.ambrosia.models.phoenix.CloseChannelRequest
 import pos.ambrosia.models.phoenix.CloseChannelResponse
@@ -46,7 +45,7 @@ class NwcService(
     private val nwcClient: NwcClientPort,
     private val walletPubkeyHex: String,
     private val scope: CoroutineScope,
-    private val onIncomingPaymentReceived: (PaymentNotification) -> Unit = {},
+    private val onIncomingPaymentReceived: suspend (PaymentNotification) -> Unit = {},
     private val lud16: String? = null,
 ) : LightningBackend {
     private data class PendingInvoice(
@@ -106,13 +105,12 @@ class NwcService(
                 val amountSat = (transaction.amount ?: 0L) / 1000
                 val paymentNotification =
                     PaymentNotification(
-                        type = "payment_received",
+                        type = PaymentNotification.PAYMENT_RECEIVED_TYPE,
                         timestamp = settledAt,
                         amountSat = amountSat,
                         paymentHash = paymentHash,
                     )
                 logger.info("NWC payment detected: hash={}, amount={}sat", paymentHash, amountSat)
-                PaymentNotifier.broadcast(paymentNotification)
                 runCatching { onIncomingPaymentReceived(paymentNotification) }
                     .onFailure { logger.warn("Failed to handle NWC incoming payment notification: {}", it.message) }
             }
@@ -286,7 +284,7 @@ class NwcService(
         fun create(
             nwcUri: String,
             application: Application,
-            onIncomingPaymentReceived: (PaymentNotification) -> Unit = {},
+            onIncomingPaymentReceived: suspend (PaymentNotification) -> Unit,
         ): NwcService {
             val connectionInfo = parseNwcUri(nwcUri)
             logger.info("Initializing NWC backend, relay={}", connectionInfo.relayUrl)

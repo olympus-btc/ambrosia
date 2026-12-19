@@ -41,6 +41,7 @@ describe("proxy business type routing", () => {
     ["store", "/freelancer/clients", "/store"],
     ["restaurant", "/freelancer", "/restaurant/all-orders"],
     ["freelance", "/store/products", "/freelancer"],
+    ["freelance", "/store/notifications", "/freelancer/notifications"],
     ["freelance", "/restaurant/all-orders", "/freelancer"],
     ["restaurant", "/store", "/restaurant/all-orders"],
     ["store", "/restaurant/all-orders", "/store"],

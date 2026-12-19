@@ -15,45 +15,63 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
   const [loadError, setLoadError] = useState(null);
   const [forbidden, setForbidden] = useState(false);
 
+  const loadInvoices = useCallback(async () => {
+    const invoicesResponse = await httpClient("/freelance/invoices", { skipForbiddenRedirect });
+    setForbidden(invoicesResponse.status === 403);
+    if (!invoicesResponse.ok) return;
+
+    const invoicesData = await parseJsonResponse(invoicesResponse, []);
+    setInvoices(toArray(invoicesData));
+  }, [skipForbiddenRedirect]);
+
   const fetchInvoices = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
 
     try {
-      const invoicesResponse = await httpClient("/freelance/invoices", { skipForbiddenRedirect });
-      setForbidden(invoicesResponse.status === 403);
-      if (!invoicesResponse.ok) return;
-
-      const invoicesData = await parseJsonResponse(invoicesResponse, []);
-      setInvoices(toArray(invoicesData));
+      await loadInvoices();
     } catch (loadInvoicesError) {
       setLoadError(loadInvoicesError);
     } finally {
       setLoading(false);
     }
-  }, [skipForbiddenRedirect]);
+  }, [loadInvoices]);
+
+  const loadInvoiceDetail = useCallback(async (invoiceId) => {
+    const invoiceDetailResponse = await httpClient(`/freelance/invoices/${invoiceId}`, {
+      skipForbiddenRedirect: true,
+    });
+
+    if (invoiceDetailResponse.ok === false) {
+      throw await buildParsedHttpError(invoiceDetailResponse, "Error loading freelance invoice");
+    }
+
+    return await parseJsonResponse(invoiceDetailResponse, null);
+  }, []);
 
   const fetchInvoiceDetail = useCallback(
     async (invoiceId) => {
       setLoadingInvoiceDetail(true);
 
       try {
-        const invoiceDetailResponse = await httpClient(`/freelance/invoices/${invoiceId}`, {
-          skipForbiddenRedirect: true,
-        });
-
-        if (invoiceDetailResponse.ok === false) {
-          throw await buildParsedHttpError(invoiceDetailResponse, "Error loading freelance invoice");
-        }
-
-        const invoiceDetailData = await parseJsonResponse(invoiceDetailResponse, null);
+        const invoiceDetailData = await loadInvoiceDetail(invoiceId);
         setSelectedInvoice(invoiceDetailData);
         return invoiceDetailData;
       } finally {
         setLoadingInvoiceDetail(false);
       }
     },
-    [],
+    [loadInvoiceDetail],
+  );
+
+  const refreshInvoice = useCallback(
+    async (invoiceId) => {
+      const [refreshedInvoice] = await Promise.all([loadInvoiceDetail(invoiceId), loadInvoices()]);
+      setSelectedInvoice((currentInvoice) => (
+        currentInvoice?.id === invoiceId ? refreshedInvoice : currentInvoice
+      ));
+    },
+    [loadInvoiceDetail, loadInvoices],
   );
 
   const createFreelanceInvoice = useCallback(
@@ -95,6 +113,60 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     return await parseJsonResponse(previewInvoiceResponse, {});
   }, []);
 
+  const fetchInvoicePaymentMethods = useCallback(async () => {
+    const paymentMethodsResponse = await httpClient("/freelance/invoices/payment-methods", {
+      skipForbiddenRedirect: true,
+    });
+
+    if (paymentMethodsResponse.ok === false) {
+      throw await buildParsedHttpError(paymentMethodsResponse, "Error loading invoice payment methods");
+    }
+
+    return toArray(await parseJsonResponse(paymentMethodsResponse, []));
+  }, []);
+
+  const registerManualPayment = useCallback(
+    async (invoiceId, manualPaymentRequest) => {
+      const manualPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(manualPaymentRequest),
+        skipForbiddenRedirect: true,
+      });
+
+      if (manualPaymentResponse.ok === false) {
+        throw await buildParsedHttpError(manualPaymentResponse, "Error registering manual invoice payment");
+      }
+
+      const paidInvoiceData = await parseJsonResponse(manualPaymentResponse, null);
+      setSelectedInvoice(paidInvoiceData);
+      await fetchInvoices();
+      return paidInvoiceData;
+    },
+    [fetchInvoices],
+  );
+
+  const undoManualPayment = useCallback(
+    async (invoiceId) => {
+      const undoPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
+        method: "DELETE",
+        skipForbiddenRedirect: true,
+      });
+
+      if (undoPaymentResponse.ok === false) {
+        throw await buildParsedHttpError(undoPaymentResponse, "Error undoing manual invoice payment");
+      }
+
+      const unpaidInvoiceData = await parseJsonResponse(undoPaymentResponse, null);
+      setSelectedInvoice(unpaidInvoiceData);
+      await fetchInvoices();
+      return unpaidInvoiceData;
+    },
+    [fetchInvoices],
+  );
+
   useEffect(() => {
     fetchInvoices();
   }, [fetchInvoices]);
@@ -108,8 +180,12 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     forbidden,
     refetch: fetchInvoices,
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    registerManualPayment,
+    undoManualPayment,
     clearSelectedInvoice: () => setSelectedInvoice(null),
   };
 }
