@@ -957,8 +957,10 @@ data class RegisterManualInvoicePaymentRequest(
 
 @Serializable
 data class FreelanceInvoicePaymentResponse(
+    val id: String,
     val paymentMethodName: String,
     val transactionId: String? = null,
+    val amountCents: Int,
     val paidAt: String,
     val canBeUndone: Boolean,
 )
@@ -1020,7 +1022,7 @@ data class FreelanceInvoiceResponse(
     val paymentHash: String? = null,
     val bolt11: String? = null,
     val lightningInvoiceExpiresAt: Long? = null,
-    val payment: FreelanceInvoicePaymentResponse? = null,
+    val payments: List<FreelanceInvoicePaymentResponse> = emptyList(),
     val createdAt: String,
     val lineItems: List<FreelanceInvoiceLineItemResponse> = emptyList(),
 )
