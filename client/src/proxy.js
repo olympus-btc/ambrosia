@@ -94,6 +94,9 @@ export default async function proxy(request) {
     if (pathname.startsWith("/freelancer") && businessType === "restaurant") {
       return NextResponse.redirect(new URL("/restaurant/all-orders", request.url));
     }
+    if (pathname === "/store/notifications" && businessType === "freelance") {
+      return NextResponse.redirect(new URL("/freelancer/notifications", request.url));
+    }
     if ((pathname.startsWith("/store") || pathname.startsWith("/restaurant")) && businessType === "freelance") {
       return NextResponse.redirect(new URL("/freelancer", request.url));
     }
