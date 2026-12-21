@@ -3,6 +3,7 @@ package pos.ambrosia.utest
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -16,12 +17,14 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Before
 import pos.ambrosia.api.handler
 import pos.ambrosia.api.wallet
 import pos.ambrosia.configureAuthentication
 import pos.ambrosia.models.AuthResponse
+import pos.ambrosia.models.Message
 import pos.ambrosia.services.ActiveLightningBackend
 import pos.ambrosia.services.AuthService
 import pos.ambrosia.services.PaymentService
@@ -84,6 +87,27 @@ class WalletAuthRouteTest {
                 }
 
             assertEquals(HttpStatusCode.Unauthorized, walletAuthResponse.status)
+        }
+
+    @Test
+    fun `wallet auth responds with an incorrect password message on a wrong password`() =
+        testApplication {
+            val authCookies = installAdminAuth()
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                installTestWalletRoutes()
+            }
+
+            val walletAuthResponse =
+                client.post("/wallet/auth") {
+                    withAuthCookies(authCookies)
+                    contentType(ContentType.Application.Json)
+                    setBody("""{"password":"wrong-role-password"}""")
+                }
+
+            val walletAuthResponseBody = Json.decodeFromString<Message>(walletAuthResponse.bodyAsText())
+            assertEquals("Incorrect password", walletAuthResponseBody.message)
         }
 
     @Test
