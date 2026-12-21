@@ -121,13 +121,13 @@ function buildLightningInstructionsMarkup(invoice, documentTranslations) {
     <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
       <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(documentTranslations.lightningDetails)}</h2>
       ${buildLightningValidUntilMarkup(invoice, documentTranslations)}
-      <div style="align-items:flex-start;display:flex;gap:16px;">
+      <div style="align-items:flex-start;display:flex;gap:16px;margin-top:16px;">
         ${buildLightningQrCodeMarkup(invoice.bolt11)}
         <div style="flex:1;min-width:0;">
-          <div style="background:#f3f4f6;border-radius:6px;padding:10px;">
+          <div style="background:#f3f4f6;border-radius:6px;">
             ${buildLightningInvoiceCopyAreaMarkup(invoice.bolt11, escapeHtml)}
           </div>
-          <p style="color:#6b7280;font-size:12px;margin:8px 0 0;">${escapeHtml(documentTranslations.lightningCopyHint)}</p>
+          <p style="color:#6b7280;font-size:12px;margin:16px 0 0;">${escapeHtml(documentTranslations.lightningCopyHint)}</p>
         </div>
       </div>
     </section>
