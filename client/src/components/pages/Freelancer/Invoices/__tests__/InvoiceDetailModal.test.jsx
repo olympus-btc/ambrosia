@@ -1,11 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
+import { copyToClipboard } from "@/components/shared/Wallet/utils/copyToClipboard";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 
 import { InvoiceDetailModal } from "../InvoiceDetailModal";
 
 jest.mock("@/utils/printHtmlDocument", () => ({
   printHtmlDocument: jest.fn(),
+}));
+
+jest.mock("@/components/shared/Wallet/utils/copyToClipboard", () => ({
+  copyToClipboard: jest.fn(),
 }));
 
 jest.mock("@providers/configurations/configurationsProvider", () => ({
@@ -17,14 +22,22 @@ jest.mock("@providers/configurations/configurationsProvider", () => ({
   }),
 }));
 
+const mockGrantedPermissions = new Set();
+
+jest.mock("@/hooks/usePermission", () => ({
+  RequirePermission: ({ allOf, children }) => (
+    allOf.every((permissionName) => mockGrantedPermissions.has(permissionName)) ? children : null
+  ),
+}));
+
 jest.mock("next-intl", () => ({
   useTranslations: () => (translationKey) => translationKey,
 }));
 
 jest.mock("@heroui/react", () => ({
   Chip: ({ children: chipLabel }) => <span>{chipLabel}</span>,
-  Button: ({ children, isDisabled, onPress }) => (
-    <button type="button" disabled={isDisabled} onClick={onPress}>{children}</button>
+  Button: ({ children, isDisabled, onClick, onPress }) => (
+    <button type="button" disabled={isDisabled} onClick={onPress ?? onClick}>{children}</button>
   ),
   Modal: ({ children, isOpen }) => (isOpen ? <div role="dialog">{children}</div> : null),
   ModalBody: ({ children }) => <div>{children}</div>,
@@ -65,9 +78,22 @@ const lightningInvoice = {
   bolt11: "lnbc1invoice",
 };
 
+const paidLightningInvoice = {
+  ...lightningInvoice,
+  status: "paid",
+  payment: {
+    paymentMethodName: "Cash",
+    transactionId: "receipt-7",
+    paidAt: "2026-12-17T10:30:00",
+    canBeUndone: true,
+  },
+};
+
 describe("InvoiceDetailModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGrantedPermissions.clear();
+    mockGrantedPermissions.add("invoices_pay");
   });
 
   it("prints the invoice document from the detail modal", () => {
@@ -89,6 +115,34 @@ describe("InvoiceDetailModal", () => {
     expect(printHtmlDocument).toHaveBeenCalledWith(expect.objectContaining({
       htmlContent: expect.stringContaining("Development"),
     }));
+  });
+
+  it("copies the complete Lightning invoice from the detail modal", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={lightningInvoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "copyButton" }));
+
+    expect(copyToClipboard).toHaveBeenCalledWith("lnbc1invoice", expect.any(Function));
+  });
+
+  it("does not offer to copy a Lightning invoice for bank payments", () => {
+    render(
+      <InvoiceDetailModal
+        invoice={invoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "copyButton" })).not.toBeInTheDocument();
   });
 
   it("shows when an active Lightning invoice expires", () => {
@@ -118,10 +172,10 @@ describe("InvoiceDetailModal", () => {
     expect(screen.getByText("lightningExpired")).toBeInTheDocument();
   });
 
-  it("does not flag a paid Lightning invoice as expired", () => {
+  it("replaces the payment instructions with the payment when the invoice is paid", () => {
     render(
       <InvoiceDetailModal
-        invoice={{ ...lightningInvoice, status: "paid", lightningInvoiceExpiresAt: Date.now() - 86_400_000 }}
+        invoice={{ ...paidLightningInvoice, lightningInvoiceExpiresAt: Date.now() - 86_400_000 }}
         isLoading={false}
         isOpen
         onClose={jest.fn()}
@@ -129,7 +183,59 @@ describe("InvoiceDetailModal", () => {
     );
 
     expect(screen.queryByText("lightningExpired")).not.toBeInTheDocument();
-    expect(screen.getByText(/^lightningExpiresOn .+/)).toBeInTheDocument();
+    expect(screen.queryByText("lnbc1invoice")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "markPaid.openButton" })).not.toBeInTheDocument();
+    expect(screen.getByText("cash")).toBeInTheDocument();
+    expect(screen.getByText("receipt-7")).toBeInTheDocument();
+  });
+
+  it("offers to mark an unpaid invoice as paid", () => {
+    const onMarkAsPaid = jest.fn();
+    render(
+      <InvoiceDetailModal invoice={invoice} isLoading={false} isOpen onClose={jest.fn()} onMarkAsPaid={onMarkAsPaid} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "markPaid.openButton" }));
+
+    expect(onMarkAsPaid).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to undo only payments that were registered manually", () => {
+    const onUndoPayment = jest.fn();
+    const { rerender } = render(
+      <InvoiceDetailModal
+        invoice={paidLightningInvoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+        onUndoPayment={onUndoPayment}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "payment.undoButton" }));
+    expect(onUndoPayment).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <InvoiceDetailModal
+        invoice={{ ...paidLightningInvoice, payment: { ...paidLightningInvoice.payment, canBeUndone: false } }}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+        onUndoPayment={onUndoPayment}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "payment.undoButton" })).not.toBeInTheDocument();
+  });
+
+  it("hides the payment actions without the pay permission", () => {
+    mockGrantedPermissions.clear();
+    const { rerender } = render(
+      <InvoiceDetailModal invoice={invoice} isLoading={false} isOpen onClose={jest.fn()} />,
+    );
+    expect(screen.queryByRole("button", { name: "markPaid.openButton" })).not.toBeInTheDocument();
+
+    rerender(<InvoiceDetailModal invoice={paidLightningInvoice} isLoading={false} isOpen onClose={jest.fn()} />);
+    expect(screen.queryByRole("button", { name: "payment.undoButton" })).not.toBeInTheDocument();
   });
 
   it("disables print while invoice details are loading", () => {

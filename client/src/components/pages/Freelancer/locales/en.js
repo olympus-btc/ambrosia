@@ -13,6 +13,7 @@ const freelancerEn = {
     invoices: "Invoices",
     wallet: "Wallet",
     reports: "Reports",
+    notifications: "Notifications",
     settings: "Settings",
     logout: "Log Out",
     menu: "Menu",

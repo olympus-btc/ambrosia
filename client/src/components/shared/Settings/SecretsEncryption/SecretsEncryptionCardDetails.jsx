@@ -15,7 +15,7 @@ import { clearUnlockPassword, getStorageBackend, saveUnlockPassword } from "@/se
 import WalletGuard from "@components/auth/WalletGuard";
 import { SecretsExistingPasswordField } from "@components/shared/SecretsExistingPasswordField";
 import { SecretsRememberPasswordCheckbox } from "@components/shared/SecretsRememberPasswordCheckbox";
-import { WalletPasswordEncryptionWarning } from "@components/shared/WalletPasswordEncryptionWarning";
+import { WarningNotice } from "@components/shared/WarningNotice";
 
 const PASSWORD_ACTION_BUTTON_CLASS_NAME = "bg-green-800 h-8 min-w-16 px-3 rounded-small sm:h-10 sm:min-w-20 sm:px-4 sm:rounded-medium";
 const HIDE_BUTTON_CLASS_NAME = "h-8 min-w-16 px-3 rounded-small sm:h-10 sm:min-w-20 sm:px-4 sm:rounded-medium border border-border text-foreground hover:bg-muted transition-colors";
@@ -121,7 +121,7 @@ export function SecretsEncryptionCardDetails({ onHide, secretsEncryptionCardTran
             {secretsEncryptionCardTranslations("secretsEncryptionCard.inactiveDescription")}
           </p>
 
-          <WalletPasswordEncryptionWarning message={secretsEncryptionCardTranslations("secretsEncryptionCard.walletPasswordWarning")} />
+          <WarningNotice message={secretsEncryptionCardTranslations("secretsEncryptionCard.walletPasswordWarning")} />
 
           <SecretsRememberPasswordCheckbox
             storageBackend={storageBackend}
