@@ -355,13 +355,18 @@ describe("walletService", () => {
   });
 
   describe("getSeed", () => {
-    it("calls /wallet/seed", async () => {
+    it("calls /wallet/seed with password in body", async () => {
       httpClient.mockResolvedValue(makeResponse(200));
       parseJsonResponse.mockResolvedValue({ seed: "word1 word2" });
 
-      await getSeed();
+      await getSeed("wallet-password");
 
-      expect(httpClient).toHaveBeenCalledWith("/wallet/seed", { skipForbiddenRedirect: true });
+      expect(httpClient).toHaveBeenCalledWith("/wallet/seed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "wallet-password" }),
+        skipForbiddenRedirect: true,
+      });
     });
 
     it("throws with the server code when the backend does not support seed export", async () => {
@@ -372,10 +377,20 @@ describe("walletService", () => {
         source: "ambrosia",
       });
 
-      await expect(getSeed()).rejects.toMatchObject({
+      await expect(getSeed("wallet-password")).rejects.toMatchObject({
         message: "Seed export is not available with NWC backend",
         status: 501,
         code: "unsupported_operation",
+      });
+    });
+
+    it("throws unauthorized when the wallet password is incorrect", async () => {
+      httpClient.mockResolvedValue(makeResponse(401, false));
+      parseJsonResponse.mockResolvedValue({ message: "Incorrect password" });
+
+      await expect(getSeed("wrong-password")).rejects.toMatchObject({
+        message: "Incorrect password",
+        status: 401,
       });
     });
   });

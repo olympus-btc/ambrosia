@@ -55,9 +55,9 @@ export function Seed() {
     },
   });
 
-  const handleAuthorized = async () => {
+  const handleAuthorized = async (walletPassword) => {
     try {
-      const seedText = await getSeed();
+      const seedText = await getSeed(walletPassword);
       setSeed(seedText);
     } catch (error) {
       let errorDescriptionKey = "cardSeed.errorDescription";
