@@ -34,6 +34,7 @@ jest.mock("@components/shared/Settings/Seed", () => mockSettingsCard("Seed"));
 jest.mock("@components/shared/Settings/System/SystemCard", () => mockSettingsCard("SystemCard"));
 jest.mock("@components/shared/Settings/Tutorials", () => mockSettingsCard("Tutorials"));
 jest.mock("../FreelancerInfo", () => mockSettingsCard("FreelancerInfo"));
+jest.mock("../LightningInvoiceDescription", () => mockSettingsCard("LightningInvoiceDescriptionCard"));
 jest.mock("../LightningInvoiceExpiry", () => mockSettingsCard("LightningInvoiceExpiryCard"));
 jest.mock("../PayoutAccounts", () => mockSettingsCard("PayoutAccounts"));
 
@@ -110,6 +111,7 @@ describe("FreelancerSettings", () => {
     render(<FreelancerSettings />);
 
     expect(screen.getByTestId("LightningInvoiceExpiryCard")).toBeInTheDocument();
+    expect(screen.getByTestId("LightningInvoiceDescriptionCard")).toBeInTheDocument();
   });
 
   it("shows only the seed tour from the timesheet in the help tab", async () => {
