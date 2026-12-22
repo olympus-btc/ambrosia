@@ -32,6 +32,18 @@ describe("EmployeeSelect", () => {
     expect(screen.getByText("Bob")).toBeInTheDocument();
   });
 
+  it("shows the selected employee in the trigger when selectedUser is set", () => {
+    const { container } = renderSelect({ selectedUser: "2" });
+    const selectedValue = container.querySelector("[data-slot='value']");
+    expect(selectedValue).toHaveTextContent("Bob");
+    expect(selectedValue).not.toHaveTextContent("Alice");
+  });
+
+  it("shows the placeholder in the trigger when no employee is selected", () => {
+    const { container } = renderSelect();
+    expect(container.querySelector("[data-slot='value']")).toHaveTextContent("selectPlaceholder");
+  });
+
   it("shows no-employees message when list is empty", () => {
     renderSelect({ employees: [] });
     expect(screen.getByText("noEmployees")).toBeInTheDocument();
