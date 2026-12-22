@@ -1,6 +1,7 @@
 package pos.ambrosia.models.phoenix
 
 import kotlinx.serialization.Serializable
+import pos.ambrosia.utils.requireInRange
 import pos.ambrosia.utils.requireMaxLength
 import java.sql.Timestamp
 
@@ -19,6 +20,7 @@ data class CreateInvoiceRequest(
         requireMaxLength(description, 5000, "description")
         requireMaxLength(externalId, 500, "externalId")
         requireMaxLength(exchangeRateCurrency, 10, "exchangeRateCurrency")
+        requireInRange(expirySeconds, 60, 2_592_000, "expirySeconds")
     }
 }
 
