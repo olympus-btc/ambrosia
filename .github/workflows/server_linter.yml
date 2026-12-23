@@ -35,3 +35,11 @@ jobs:
       - name: Run Test Linter with Gradle
         working-directory: server
         run: ./gradlew :app:ktlintTestSourceSetCheck
+
+      - name: Scan server runtime dependencies with OSV-Scanner
+        # continue-on-error is temporary: severity filtering isn't wired in yet, so this
+        # would otherwise fail the job on any finding regardless of severity.
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" ghcr.io/google/osv-scanner:v2.8.1 \
+            -L /src/server/app/gradle.lockfile --format json
