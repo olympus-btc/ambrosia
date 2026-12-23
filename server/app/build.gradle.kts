@@ -69,6 +69,10 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
 }
 
+configurations.runtimeClasspath {
+    resolutionStrategy.activateDependencyLocking()
+}
+
 tasks.test {
     testLogging {
         events("passed", "skipped", "failed")
