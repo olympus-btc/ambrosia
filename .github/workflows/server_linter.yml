@@ -35,3 +35,17 @@ jobs:
       - name: Run Test Linter with Gradle
         working-directory: server
         run: ./gradlew :app:ktlintTestSourceSetCheck
+
+      - name: Scan server runtime dependencies with OSV-Scanner
+        # continue-on-error is permanent: this step's exit code has no severity awareness.
+        # The next step makes the real pass/fail decision after filtering by severity.
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/src" ghcr.io/google/osv-scanner:v2.8.1 \
+            -L /src/server/app/gradle.lockfile --format json > osv-scan-results.json
+
+      - name: Install cvss
+        run: pip install cvss==3.6
+
+      - name: Check OSV-Scanner findings against the severity threshold
+        run: python3 server/scripts/check_osv_severity.py < osv-scan-results.json
