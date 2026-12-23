@@ -1,8 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button, Card, CardBody, addToast } from "@heroui/react";
-import { AnimatePresence, motion } from "framer-motion";
 import { Clock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -14,8 +13,12 @@ import { RequirePermission } from "@/hooks/usePermission";
 import { useShiftReportLabels } from "@/hooks/useShiftReportLabels";
 import { printShiftReport } from "@/services/shiftsService";
 
+const PANEL_UNMOUNT_DELAY_MS = 200;
+
 export function ShiftWidget() {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isPanelMounted, setIsPanelMounted] = useState(false);
+  const [isPanelVisible, setIsPanelVisible] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closingTurn, setClosingTurn] = useState(false);
 
@@ -25,6 +28,26 @@ export function ShiftWidget() {
   const { openCashDrawer, openCashDrawerForShiftClose } = useCashDrawer();
   const [openingCashDrawer, setOpeningCashDrawer] = useState(false);
   const shiftReportLabels = useShiftReportLabels();
+
+  useEffect(() => {
+    let mountFrame, visibilityFrame, unmountTimer;
+
+    if (isExpanded) {
+      mountFrame = requestAnimationFrame(() => {
+        setIsPanelMounted(true);
+        visibilityFrame = requestAnimationFrame(() => setIsPanelVisible(true));
+      });
+    } else {
+      visibilityFrame = requestAnimationFrame(() => setIsPanelVisible(false));
+      unmountTimer = setTimeout(() => setIsPanelMounted(false), PANEL_UNMOUNT_DELAY_MS);
+    }
+
+    return () => {
+      cancelAnimationFrame(mountFrame);
+      cancelAnimationFrame(visibilityFrame);
+      clearTimeout(unmountTimer);
+    };
+  }, [isExpanded]);
 
   if (openTurn === null) return null;
 
@@ -82,72 +105,70 @@ export function ShiftWidget() {
 
   return (
     <div className="fixed bottom-20 right-4 z-40 md:bottom-6 md:right-6">
-      <AnimatePresence>
-        {isExpanded && (
-          <motion.div
-            initial={{ opacity: 0, y: 8, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.95 }}
-            transition={{ duration: 0.15 }}
-            className="absolute bottom-16 right-0 w-[calc(100vw-2rem)] max-w-72"
-          >
-            <Card shadow="lg" className="rounded-lg">
-              <CardBody className="p-3 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-deep">{shiftTranslations("shiftActive")}</span>
-                  <button
-                    onClick={() => setIsExpanded(false)}
-                    className="text-default-400 hover:text-default-600"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <p className="text-xs text-default-500 font-mono">
-                  {shiftTranslations("shiftOpenedAt")}: {openShiftData?.shiftDate} {openShiftData?.startTime}
-                </p>
-
-                <div className="space-y-1 border-t border-default-100 pt-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-default-500">{shiftTranslations("totalSales")}</span>
-                    <span className="font-semibold text-green-700">
-                      {ticketsLoading ? "…" : formatCurrency(totalBalance)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-default-500">{shiftTranslations("totalTickets")}</span>
-                    <span className="font-semibold">
-                      {ticketsLoading ? "…" : totalTickets}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-default-500">{shiftTranslations("initialAmountLabel")}</span>
-                    <span>{formatCurrency(openShiftData?.initialAmount ?? 0)}</span>
-                  </div>
-                </div>
-
-                <RequirePermission allOf={["cash_drawer_open"]}>
-                  <Button
-                    variant="bordered"
-                    className="border border-border text-foreground hover:bg-muted transition-colors"
-                    onPress={handleOpenCashDrawer}
-                    isLoading={openingCashDrawer}
-                  >
-                    {shiftTranslations("openCashDrawer")}
-                  </Button>
-                </RequirePermission>
-
-                <Button
-                  color="danger"
-                  onPress={handleStartClose}
+      {isPanelMounted && (
+        <div
+          className={`absolute bottom-16 right-0 w-[calc(100vw-2rem)] max-w-72 transition-all duration-150 ${
+            isPanelVisible
+              ? "opacity-100 translate-y-0 scale-100 ease-out"
+              : "opacity-0 translate-y-2 scale-95 ease-in"
+          }`}
+        >
+          <Card shadow="lg" className="rounded-lg">
+            <CardBody className="p-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-sm text-deep">{shiftTranslations("shiftActive")}</span>
+                <button
+                  onClick={() => setIsExpanded(false)}
+                  className="text-default-400 hover:text-default-600"
                 >
-                  {shiftTranslations("closeShiftButton")}
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-default-500 font-mono">
+                {shiftTranslations("shiftOpenedAt")}: {openShiftData?.shiftDate} {openShiftData?.startTime}
+              </p>
+
+              <div className="space-y-1 border-t border-default-100 pt-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-default-500">{shiftTranslations("totalSales")}</span>
+                  <span className="font-semibold text-green-700">
+                    {ticketsLoading ? "…" : formatCurrency(totalBalance)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-default-500">{shiftTranslations("totalTickets")}</span>
+                  <span className="font-semibold">
+                    {ticketsLoading ? "…" : totalTickets}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-default-500">{shiftTranslations("initialAmountLabel")}</span>
+                  <span>{formatCurrency(openShiftData?.initialAmount ?? 0)}</span>
+                </div>
+              </div>
+
+              <RequirePermission allOf={["cash_drawer_open"]}>
+                <Button
+                  variant="bordered"
+                  className="border border-border text-foreground hover:bg-muted transition-colors"
+                  onPress={handleOpenCashDrawer}
+                  isLoading={openingCashDrawer}
+                >
+                  {shiftTranslations("openCashDrawer")}
                 </Button>
-              </CardBody>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </RequirePermission>
+
+              <Button
+                color="danger"
+                onPress={handleStartClose}
+              >
+                {shiftTranslations("closeShiftButton")}
+              </Button>
+            </CardBody>
+          </Card>
+        </div>
+      )}
 
       <button
         type="button"
