@@ -9,6 +9,16 @@ export function formatInvoiceDate(dateValue) {
   return new Date(`${dateValue}T00:00:00`).toLocaleDateString();
 }
 
+export function formatInvoiceDateTime(dateTimeValue) {
+  if (!dateTimeValue) return "";
+
+  return new Date(dateTimeValue).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+export function isInvoicePaid(invoice) {
+  return invoice?.status === "paid";
+}
+
 export function formatInvoicePeriod(invoice) {
   const periodStart = formatInvoiceDate(invoice?.periodStart);
   const periodEnd = formatInvoiceDate(invoice?.periodEnd);
