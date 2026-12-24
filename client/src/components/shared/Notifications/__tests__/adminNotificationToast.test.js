@@ -36,6 +36,10 @@ describe("adminNotificationToast", () => {
     expect(getAdminNotificationToastColor({ status: "failed" })).toBe("danger");
   });
 
+  it("uses warning color for warning notifications", () => {
+    expect(getAdminNotificationToastColor({ status: "warning" })).toBe("warning");
+  });
+
   it("uses success color for non-failed notifications", () => {
     expect(getAdminNotificationToastColor({ status: "success" })).toBe("success");
     expect(getAdminNotificationToastColor({})).toBe("success");

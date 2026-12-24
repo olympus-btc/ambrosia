@@ -57,7 +57,7 @@ object ActiveLightningBackend : LightningBackend, PaymentVerifier, IncomingPayme
     suspend fun reinitializeNwcBackend(
         nwcUri: String,
         application: Application,
-        onIncomingPaymentReceived: (PaymentNotification) -> Unit = {},
+        onIncomingPaymentReceived: suspend (PaymentNotification) -> Unit,
     ) {
         val newNwcService = NwcService.create(nwcUri, application, onIncomingPaymentReceived)
         try {

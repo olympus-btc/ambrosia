@@ -1,8 +1,10 @@
 package pos.ambrosia.services
 
 import io.ktor.server.application.ApplicationEnvironment
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -11,11 +13,14 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import pos.ambrosia.api.PaymentNotification
 import pos.ambrosia.db.tables.ClientEntity
 import pos.ambrosia.db.tables.ClientsTable
 import pos.ambrosia.db.tables.CurrencyEntity
@@ -36,16 +41,20 @@ import pos.ambrosia.db.tables.TaskEntity
 import pos.ambrosia.db.tables.TasksTable
 import pos.ambrosia.db.tables.TimeEntriesTable
 import pos.ambrosia.db.tables.TimeEntryEntity
+import pos.ambrosia.logger
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoiceLineItemResponse
+import pos.ambrosia.models.FreelanceInvoicePaymentResponse
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.FreelanceInvoicePreviewLineItemResponse
 import pos.ambrosia.models.FreelanceInvoicePreviewResponse
 import pos.ambrosia.models.FreelanceInvoiceResponse
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
+import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
 import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.models.WalletInvoiceRate
 import pos.ambrosia.models.phoenix.CreateInvoiceRequest
+import pos.ambrosia.models.phoenix.IncomingPayment
 import pos.ambrosia.utils.Bolt11Decoder
 import pos.ambrosia.utils.InvalidTimeEntryException
 import pos.ambrosia.utils.LightningInvoiceDescription
@@ -55,11 +64,23 @@ import pos.ambrosia.utils.ResourceNotFoundException
 import pos.ambrosia.utils.SecretsCipher
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
+
+sealed interface ReceivedInvoicePaymentResult {
+    data class Registered(
+        val freelanceInvoice: FreelanceInvoiceResponse,
+        val wasPaidTwice: Boolean,
+    ) : ReceivedInvoicePaymentResult
+
+    data object NotRegistered : ReceivedInvoicePaymentResult
+}
 
 class FreelanceInvoiceService(
     private val environment: ApplicationEnvironment,
@@ -99,17 +120,154 @@ class FreelanceInvoiceService(
     suspend fun payFreelanceInvoice(
         freelanceInvoiceId: String,
         payFreelanceInvoiceRequest: PayFreelanceInvoiceRequest,
-    ): FreelanceInvoiceResponse {
-        val preparedFreelanceInvoicePayment = prepareFreelanceInvoicePayment(freelanceInvoiceId)
-        val verifiedFreelanceInvoicePayment =
-            when (preparedFreelanceInvoicePayment.paymentMethod) {
-                "lightning" -> verifyLightningFreelanceInvoicePayment(preparedFreelanceInvoicePayment)
-                "bank" -> verifyBankFreelanceInvoicePayment(payFreelanceInvoiceRequest)
-                else -> throw InvalidTimeEntryException("Unsupported invoice payment method")
-            }
+    ): FreelanceInvoiceResponse =
+        invoicePaymentMutex.withLock {
+            val preparedFreelanceInvoicePayment = prepareFreelanceInvoicePayment(freelanceInvoiceId)
+            val verifiedFreelanceInvoicePayment =
+                when (preparedFreelanceInvoicePayment.paymentMethod) {
+                    "lightning" -> verifyLightningFreelanceInvoicePayment(preparedFreelanceInvoicePayment)
+                    "bank" -> verifyBankFreelanceInvoicePayment(payFreelanceInvoiceRequest)
+                    else -> throw InvalidTimeEntryException("Unsupported invoice payment method")
+                }
 
-        return persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
+            persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
+        }
+
+    suspend fun registerManualPayment(
+        freelanceInvoiceId: String,
+        registerManualInvoicePaymentRequest: RegisterManualInvoicePaymentRequest,
+    ): FreelanceInvoiceResponse =
+        invoicePaymentMutex.withLock {
+            val preparedFreelanceInvoicePayment = prepareFreelanceInvoicePayment(freelanceInvoiceId)
+            val manualPaymentMethodName = findPaymentMethodName(registerManualInvoicePaymentRequest.paymentMethodId)
+            val receivedLightningPayment = findReceivedLightningPayment(preparedFreelanceInvoicePayment)
+            val verifiedFreelanceInvoicePayment =
+                if (receivedLightningPayment != null) {
+                    buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, receivedLightningPayment)
+                } else {
+                    VerifiedFreelanceInvoicePayment(
+                        paymentMethodName = manualPaymentMethodName,
+                        transactionId = registerManualInvoicePaymentRequest.transactionId?.trim().orEmpty(),
+                        amountCents = preparedFreelanceInvoicePayment.remainingCents,
+                    )
+                }
+
+            persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
+        }
+
+    suspend fun undoManualPayment(freelanceInvoiceId: String): FreelanceInvoiceResponse =
+        invoicePaymentMutex.withLock {
+            transaction {
+                val freelanceInvoice =
+                    InvoiceEntity.findById(parseUuid(freelanceInvoiceId, "freelanceInvoiceId"))
+                        ?: throw ResourceNotFoundException("Freelance invoice not found")
+                if (freelanceInvoice.status != "paid") {
+                    throw InvalidTimeEntryException("Freelance invoice is not paid")
+                }
+                val manualPayments = findFreelancePayments(freelanceInvoice).filter(::isManualPayment)
+                if (manualPayments.isEmpty()) {
+                    throw InvalidTimeEntryException("Only manually registered payments can be undone")
+                }
+
+                InvoicePaymentsTable.deleteWhere {
+                    paymentId inList manualPayments.map { manualPayment -> manualPayment.id }
+                }
+                manualPayments.forEach { manualPayment -> manualPayment.delete() }
+                updateFreelanceInvoicePaymentStatus(freelanceInvoice)
+
+                toFreelanceInvoiceResponse(freelanceInvoice)
+            }
+        }
+
+    suspend fun registerReceivedLightningPayment(paymentNotification: PaymentNotification): ReceivedInvoicePaymentResult {
+        val receivedPaymentHash =
+            paymentNotification.paymentHash?.takeIf { paymentHash -> paymentHash.isNotBlank() }
+                ?: return ReceivedInvoicePaymentResult.NotRegistered
+
+        return invoicePaymentMutex.withLock {
+            findRegisteredLightningPayment(receivedPaymentHash)?.let { registeredPayment -> return@withLock registeredPayment }
+
+            val preparedFreelanceInvoicePayment =
+                findFreelanceInvoicePaymentByHash(receivedPaymentHash)
+                    ?: return@withLock ReceivedInvoicePaymentResult.NotRegistered
+            val incomingLightningPayment = lookUpLightningPayment(receivedPaymentHash)
+            if (incomingLightningPayment?.isPaid == false) {
+                logger.warn("The Lightning node reports the payment of a freelance invoice as unpaid: paymentHash=$receivedPaymentHash")
+                return@withLock ReceivedInvoicePaymentResult.NotRegistered
+            }
+            val verifiedFreelanceInvoicePayment =
+                incomingLightningPayment
+                    ?.let { incomingPayment -> buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, incomingPayment) }
+                    ?: buildNotifiedLightningPayment(preparedFreelanceInvoicePayment, paymentNotification, receivedPaymentHash)
+
+            transaction {
+                val freelanceInvoice =
+                    InvoiceEntity.findById(preparedFreelanceInvoicePayment.invoiceId)
+                        ?: throw ResourceNotFoundException("Freelance invoice not found")
+                linkVerifiedPaymentToInvoice(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment, freelanceInvoice)
+                toRegisteredPaymentResult(freelanceInvoice, receivedPaymentHash)
+            }
+        }
     }
+
+    suspend fun findUnregisteredReceivedPayments(): List<PaymentNotification> =
+        findUnregisteredLightningPaymentHashes().mapNotNull { invoicePaymentHash ->
+            lookUpLightningPayment(invoicePaymentHash)
+                ?.takeIf { incomingPayment -> incomingPayment.isPaid }
+                ?.let { incomingPayment ->
+                    PaymentNotification(
+                        type = PaymentNotification.PAYMENT_RECEIVED_TYPE,
+                        timestamp = incomingPayment.completedAt,
+                        amountSat = incomingPayment.receivedSat,
+                        paymentHash = invoicePaymentHash,
+                        externalId = incomingPayment.externalId,
+                    )
+                }
+        }
+
+    private fun findUnregisteredLightningPaymentHashes(): List<String> =
+        transaction {
+            val invoicePaymentHashes =
+                InvoiceEntity
+                    .find { InvoicesTable.paymentHash.isNotNull() }
+                    .mapNotNull { freelanceInvoice -> freelanceInvoice.paymentHash }
+            val registeredPaymentHashes =
+                PaymentEntity
+                    .find { PaymentsTable.paymentHash inList invoicePaymentHashes }
+                    .mapNotNull { registeredPayment -> registeredPayment.paymentHash }
+                    .toSet()
+            invoicePaymentHashes.filterNot { invoicePaymentHash -> invoicePaymentHash in registeredPaymentHashes }
+        }
+
+    private fun findRegisteredLightningPayment(receivedPaymentHash: String): ReceivedInvoicePaymentResult.Registered? =
+        transaction {
+            val freelanceInvoice = findFreelanceInvoiceByPaymentHash(receivedPaymentHash) ?: return@transaction null
+            val isAlreadyRegistered =
+                findFreelancePayments(freelanceInvoice)
+                    .any { freelancePayment -> freelancePayment.paymentHash == receivedPaymentHash }
+            if (isAlreadyRegistered) toRegisteredPaymentResult(freelanceInvoice, receivedPaymentHash) else null
+        }
+
+    private fun toRegisteredPaymentResult(
+        freelanceInvoice: InvoiceEntity,
+        receivedPaymentHash: String,
+    ): ReceivedInvoicePaymentResult.Registered {
+        val otherPaymentsAmountCents =
+            calculatePaymentsAmountCents(
+                findFreelancePayments(freelanceInvoice)
+                    .filter { freelancePayment -> freelancePayment.paymentHash != receivedPaymentHash },
+            )
+        return ReceivedInvoicePaymentResult.Registered(
+            freelanceInvoice = toFreelanceInvoiceResponse(freelanceInvoice),
+            wasPaidTwice = otherPaymentsAmountCents >= freelanceInvoice.totalCents,
+        )
+    }
+
+    private fun findFreelanceInvoiceByPaymentHash(receivedPaymentHash: String): InvoiceEntity? =
+        InvoiceEntity.find { InvoicesTable.paymentHash eq receivedPaymentHash }.firstOrNull()
+
+    private fun findFreelanceInvoicePaymentByHash(receivedPaymentHash: String): PreparedFreelanceInvoicePayment? =
+        transaction { findFreelanceInvoiceByPaymentHash(receivedPaymentHash)?.let(::toPreparedFreelanceInvoicePayment) }
 
     private fun prepareDraftFreelanceInvoice(createFreelanceInvoiceRequest: CreateFreelanceInvoiceRequest): PreparedFreelanceInvoice =
         transaction {
@@ -452,13 +610,34 @@ class FreelanceInvoiceService(
                 throw InvalidTimeEntryException("Freelance invoice is already paid")
             }
 
-            PreparedFreelanceInvoicePayment(
-                invoiceId = freelanceInvoice.id.value,
-                currencyId = freelanceInvoice.currencyId.value,
-                totalCents = freelanceInvoice.totalCents,
-                paymentMethod = freelanceInvoice.paymentMethod,
-                paymentHash = freelanceInvoice.paymentHash,
-            )
+            toPreparedFreelanceInvoicePayment(freelanceInvoice)
+        }
+
+    private fun toPreparedFreelanceInvoicePayment(freelanceInvoice: InvoiceEntity): PreparedFreelanceInvoicePayment =
+        PreparedFreelanceInvoicePayment(
+            invoiceId = freelanceInvoice.id.value,
+            currencyId = freelanceInvoice.currencyId.value,
+            totalCents = freelanceInvoice.totalCents,
+            remainingCents = freelanceInvoice.totalCents - calculatePaymentsAmountCents(findFreelancePayments(freelanceInvoice)),
+            paymentMethod = freelanceInvoice.paymentMethod,
+            paymentHash = freelanceInvoice.paymentHash,
+        )
+
+    private suspend fun findReceivedLightningPayment(preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment): IncomingPayment? {
+        val invoicePaymentHash = preparedFreelanceInvoicePayment.paymentHash ?: return null
+        return lookUpLightningPayment(invoicePaymentHash)?.takeIf { incomingPayment -> incomingPayment.isPaid }
+    }
+
+    private suspend fun lookUpLightningPayment(invoicePaymentHash: String): IncomingPayment? =
+        withTimeoutOrNull(LIGHTNING_PAYMENT_LOOKUP_TIMEOUT) {
+            try {
+                lightningBackend.getIncomingPayment(invoicePaymentHash)
+            } catch (cancellationException: CancellationException) {
+                throw cancellationException
+            } catch (lookupException: Exception) {
+                logger.warn("Could not check the Lightning payment of a freelance invoice: ${lookupException.message}")
+                null
+            }
         }
 
     private suspend fun verifyLightningFreelanceInvoicePayment(
@@ -471,15 +650,56 @@ class FreelanceInvoiceService(
         if (!incomingFreelancePayment.isPaid) {
             throw InvalidTimeEntryException("Freelance invoice has not been paid")
         }
+        return buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, incomingFreelancePayment)
+    }
+
+    private fun buildVerifiedLightningPayment(
+        preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
+        incomingFreelancePayment: IncomingPayment,
+    ): VerifiedFreelanceInvoicePayment =
+        buildLightningPaymentWithRate(
+            preparedFreelanceInvoicePayment = preparedFreelanceInvoicePayment,
+            receivedPaymentHash = incomingFreelancePayment.paymentHash,
+            externalId = incomingFreelancePayment.externalId,
+            satoshiAmount = incomingFreelancePayment.receivedSat,
+            lightningFeeSat = incomingFreelancePayment.fees / 1000,
+            receivedAtMillis = incomingFreelancePayment.completedAt,
+        )
+
+    private fun buildNotifiedLightningPayment(
+        preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
+        paymentNotification: PaymentNotification,
+        receivedPaymentHash: String,
+    ): VerifiedFreelanceInvoicePayment =
+        buildLightningPaymentWithRate(
+            preparedFreelanceInvoicePayment = preparedFreelanceInvoicePayment,
+            receivedPaymentHash = receivedPaymentHash,
+            externalId = paymentNotification.externalId,
+            satoshiAmount = paymentNotification.amountSat,
+            lightningFeeSat = null,
+            receivedAtMillis = null,
+        )
+
+    private fun buildLightningPaymentWithRate(
+        preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
+        receivedPaymentHash: String,
+        externalId: String?,
+        satoshiAmount: Long?,
+        lightningFeeSat: Long?,
+        receivedAtMillis: Long?,
+    ): VerifiedFreelanceInvoicePayment {
+        val invoicePaymentHash = preparedFreelanceInvoicePayment.paymentHash ?: receivedPaymentHash
         val walletRateByPaymentHash = walletRateService.getRatesByPaymentHashes(listOf(invoicePaymentHash))
         val walletRate = walletRateByPaymentHash[invoicePaymentHash]
 
         return VerifiedFreelanceInvoicePayment(
             paymentMethodName = "BTC",
-            transactionId = incomingFreelancePayment.externalId ?: incomingFreelancePayment.paymentHash,
+            transactionId = externalId ?: receivedPaymentHash,
             amountCents = preparedFreelanceInvoicePayment.totalCents,
-            satoshiAmount = incomingFreelancePayment.receivedSat,
-            paymentHash = incomingFreelancePayment.paymentHash,
+            satoshiAmount = satoshiAmount,
+            lightningFeeSat = lightningFeeSat,
+            receivedAtMillis = receivedAtMillis,
+            paymentHash = receivedPaymentHash,
             exchangeRate = walletRate?.exchangeRateAtPayment,
             exchangeRateCurrency = walletRate?.exchangeRateCurrency,
             fiatAmount = walletRate?.fiatAmountAtPayment,
@@ -511,14 +731,21 @@ class FreelanceInvoiceService(
                 throw InvalidTimeEntryException("Freelance invoice is already paid")
             }
 
-            val freelancePayment =
-                findExistingFreelancePayment(verifiedFreelanceInvoicePayment)
-                    ?: createFreelancePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
-            linkFreelancePaymentToInvoice(freelancePayment, freelanceInvoice)
-            updateFreelanceInvoicePaymentStatus(freelanceInvoice)
-
+            linkVerifiedPaymentToInvoice(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment, freelanceInvoice)
             toFreelanceInvoiceResponse(freelanceInvoice)
         }
+
+    private fun linkVerifiedPaymentToInvoice(
+        preparedFreelanceInvoicePayment: PreparedFreelanceInvoicePayment,
+        verifiedFreelanceInvoicePayment: VerifiedFreelanceInvoicePayment,
+        freelanceInvoice: InvoiceEntity,
+    ) {
+        val freelancePayment =
+            findExistingFreelancePayment(verifiedFreelanceInvoicePayment)
+                ?: createFreelancePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
+        linkFreelancePaymentToInvoice(freelancePayment, freelanceInvoice)
+        updateFreelanceInvoicePaymentStatus(freelanceInvoice)
+    }
 
     private fun findExistingFreelancePayment(verifiedFreelanceInvoicePayment: VerifiedFreelanceInvoicePayment): PaymentEntity? {
         val invoicePaymentHash = verifiedFreelanceInvoicePayment.paymentHash ?: return null
@@ -547,13 +774,19 @@ class FreelanceInvoiceService(
             currencyId = EntityID(preparedFreelanceInvoicePayment.currencyId, CurrencyTable)
             transactionId = verifiedFreelanceInvoicePayment.transactionId
             amount = verifiedFreelanceInvoicePayment.amountCents.toDouble() / 100
-            date = LocalDateTime.now().toString()
+            date = resolvePaymentDate(verifiedFreelanceInvoicePayment.receivedAtMillis)
             satoshiAmount = verifiedFreelanceInvoicePayment.satoshiAmount
+            lightningFeeSat = verifiedFreelanceInvoicePayment.lightningFeeSat
             exchangeRateAtPayment = verifiedFreelanceInvoicePayment.exchangeRate
             paymentHash = verifiedFreelanceInvoicePayment.paymentHash
             exchangeRateCurrency = verifiedFreelanceInvoicePayment.exchangeRateCurrency
             fiatAmountAtPayment = verifiedFreelanceInvoicePayment.fiatAmount
         }
+
+    private fun resolvePaymentDate(receivedAtMillis: Long?): String {
+        val paymentInstant = receivedAtMillis?.let(Instant::ofEpochMilli) ?: Instant.now()
+        return LocalDateTime.ofInstant(paymentInstant, configService.getConfiguredZoneId()).toString()
+    }
 
     private fun linkFreelancePaymentToInvoice(
         freelancePayment: PaymentEntity,
@@ -584,27 +817,59 @@ class FreelanceInvoiceService(
     }
 
     private fun updateFreelanceInvoicePaymentStatus(freelanceInvoice: InvoiceEntity) {
-        val paidAmountCents = calculatePaidAmountCents(freelanceInvoice)
+        val freelancePayments = findFreelancePayments(freelanceInvoice)
         freelanceInvoice.status =
-            if (paidAmountCents >= freelanceInvoice.totalCents) {
-                "paid"
-            } else {
-                "partial"
+            when {
+                freelancePayments.isEmpty() -> "generated"
+                calculatePaymentsAmountCents(freelancePayments) >= freelanceInvoice.totalCents -> "paid"
+                else -> "partial"
             }
     }
 
-    private fun calculatePaidAmountCents(freelanceInvoice: InvoiceEntity): Int {
+    private fun calculatePaymentsAmountCents(freelancePayments: List<PaymentEntity>): Int = freelancePayments.sumOf(::toAmountCents)
+
+    private fun toAmountCents(freelancePayment: PaymentEntity): Int = (freelancePayment.amount * 100).roundToInt()
+
+    private fun findFreelancePayments(freelanceInvoice: InvoiceEntity): List<PaymentEntity> {
         val freelancePaymentIds =
             InvoicePaymentsTable
                 .selectAll()
                 .where { InvoicePaymentsTable.invoiceId eq freelanceInvoice.id }
                 .map { invoicePaymentRow -> invoicePaymentRow[InvoicePaymentsTable.paymentId] }
-        if (freelancePaymentIds.isEmpty()) return 0
+        if (freelancePaymentIds.isEmpty()) return emptyList()
 
         return PaymentEntity
             .find { PaymentsTable.id inList freelancePaymentIds }
-            .sumOf { freelancePayment -> (freelancePayment.amount * 100).toInt() }
+            .toList()
     }
+
+    private fun isManualPayment(freelancePayment: PaymentEntity): Boolean = freelancePayment.paymentHash == null
+
+    private fun toFreelanceInvoicePaymentResponses(freelanceInvoice: InvoiceEntity): List<FreelanceInvoicePaymentResponse> {
+        if (freelanceInvoice.status != "paid") return emptyList()
+
+        return findFreelancePayments(freelanceInvoice)
+            .sortedBy { freelancePayment -> freelancePayment.date }
+            .map { freelancePayment ->
+                val paymentMethod =
+                    PaymentMethodEntity.findById(freelancePayment.methodId)
+                        ?: throw ResourceNotFoundException("Payment method not found")
+                FreelanceInvoicePaymentResponse(
+                    id = freelancePayment.id.value.toString(),
+                    paymentMethodName = paymentMethod.name,
+                    transactionId = freelancePayment.transactionId.takeIf { transactionId -> transactionId.isNotBlank() },
+                    amountCents = toAmountCents(freelancePayment),
+                    paidAt = freelancePayment.date,
+                    canBeUndone = isManualPayment(freelancePayment),
+                )
+            }
+    }
+
+    private fun findPaymentMethodName(paymentMethodId: String): String =
+        transaction {
+            PaymentMethodEntity.findById(parseUuid(paymentMethodId, "paymentMethodId"))?.name
+                ?: throw ResourceNotFoundException("Payment method not found")
+        }
 
     private fun findPaymentMethodId(paymentMethodName: String): EntityID<UUID> =
         PaymentMethodEntity
@@ -664,6 +929,7 @@ class FreelanceInvoiceService(
             paymentHash = invoice.paymentHash,
             bolt11 = invoice.bolt11,
             lightningInvoiceExpiresAt = Bolt11Decoder.extractExpiresAtMillis(invoice.bolt11),
+            payments = toFreelanceInvoicePaymentResponses(invoice),
             createdAt = invoice.createdAt,
             lineItems =
                 resolvedInvoiceLineItems.map { invoiceLineItem ->
@@ -736,6 +1002,7 @@ class FreelanceInvoiceService(
         val invoiceId: UUID,
         val currencyId: UUID,
         val totalCents: Int,
+        val remainingCents: Int,
         val paymentMethod: String,
         val paymentHash: String?,
     )
@@ -745,6 +1012,8 @@ class FreelanceInvoiceService(
         val transactionId: String,
         val amountCents: Int,
         val satoshiAmount: Long? = null,
+        val lightningFeeSat: Long? = null,
+        val receivedAtMillis: Long? = null,
         val paymentHash: String? = null,
         val exchangeRate: Double? = null,
         val exchangeRateCurrency: String? = null,
@@ -752,6 +1021,8 @@ class FreelanceInvoiceService(
     )
 
     companion object {
+        private val invoicePaymentMutex = Mutex()
+        private val LIGHTNING_PAYMENT_LOOKUP_TIMEOUT = 5.seconds
         private val isoDatePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
 
         private fun parseUuid(

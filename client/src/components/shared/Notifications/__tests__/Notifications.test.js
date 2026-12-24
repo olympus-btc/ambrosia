@@ -97,6 +97,30 @@ describe("Admin notification display", () => {
     expect(notificationDisplay.roleLabel).toBe("Wallet");
   });
 
+  it.each([
+    ["en", notificationsEn, "wallet.invoice.paid", "Invoice paid", "ACME paid invoice 2026-000012: you received 10 sats."],
+    ["es", notificationsEs, "wallet.invoice.paid", "Factura pagada", "ACME pagó la factura 2026-000012: recibiste 10 sats."],
+    [
+      "es",
+      notificationsEs,
+      "wallet.invoice.paid_twice",
+      "Factura pagada dos veces",
+      "La factura 2026-000012 ya estaba pagada y recibiste otro pago de 10 sats. Revisa si debes devolver uno.",
+    ],
+  ])("presents invoice payments in %s", (_locale, notificationMessages, type, title, description) => {
+    const notificationDisplay = getAdminNotificationDisplay(
+      {
+        type,
+        category: "wallet",
+        metadataJson: JSON.stringify({ amountSats: 10, invoiceNumber: "2026-000012", clientName: "ACME" }),
+      },
+      createTranslator(notificationMessages),
+    );
+
+    expect(notificationDisplay.title).toBe(title);
+    expect(notificationDisplay.description).toBe(description);
+  });
+
   it("presents sent wallet payments with actor and amount", () => {
     const notificationDisplay = getAdminNotificationDisplay({
       type: "wallet.payment.sent",

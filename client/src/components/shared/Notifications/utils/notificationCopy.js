@@ -4,6 +4,8 @@ const WALLET_NOTIFICATION_TYPES = {
   PAYMENT_SENT: "wallet.payment.sent",
   PAYMENT_RECEIVED: "wallet.payment.received",
   PAYMENT_FAILED: "wallet.payment.failed",
+  INVOICE_PAID: "wallet.invoice.paid",
+  INVOICE_PAID_TWICE: "wallet.invoice.paid_twice",
   CHANNEL_CLOSED: "wallet.channel.closed",
   FEE_BUMPED: "wallet.fee.bumped",
 };
@@ -26,6 +28,14 @@ const NOTIFICATION_COPY_TRANSLATION_KEYS = {
   [WALLET_NOTIFICATION_TYPES.PAYMENT_FAILED]: {
     title: "display.walletPaymentFailedTitle",
     description: "display.walletPaymentFailedDescription",
+  },
+  [WALLET_NOTIFICATION_TYPES.INVOICE_PAID]: {
+    title: "display.walletInvoicePaidTitle",
+    description: "display.walletInvoicePaidDescription",
+  },
+  [WALLET_NOTIFICATION_TYPES.INVOICE_PAID_TWICE]: {
+    title: "display.walletInvoicePaidTwiceTitle",
+    description: "display.walletInvoicePaidTwiceDescription",
   },
   [WALLET_NOTIFICATION_TYPES.CHANNEL_CLOSED]: {
     title: "display.walletChannelClosedTitle",

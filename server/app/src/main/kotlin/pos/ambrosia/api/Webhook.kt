@@ -10,8 +10,8 @@ import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 import pos.ambrosia.config.AppConfig
 import pos.ambrosia.logger
+import pos.ambrosia.services.IncomingLightningPaymentHandler
 import pos.ambrosia.services.SecretsStore
-import pos.ambrosia.services.WalletAdminNotificationService
 import pos.ambrosia.utils.PhoenixServiceException
 import java.security.MessageDigest
 import javax.crypto.Mac
@@ -21,12 +21,11 @@ private const val SIGNATURE_HEADER = "X-Phoenix-Signature"
 private val json = Json { ignoreUnknownKeys = true }
 
 fun Application.configurePhoenixWebhook() {
-    val walletAdminNotificationService =
-        WalletAdminNotificationService(createConfiguredAdminNotificationService(environment))
-    routing { phoenixWebhook(walletAdminNotificationService) }
+    val incomingLightningPaymentHandler = createConfiguredIncomingLightningPaymentHandler(environment)
+    routing { phoenixWebhook(incomingLightningPaymentHandler) }
 }
 
-fun Route.phoenixWebhook(walletAdminNotificationService: WalletAdminNotificationService = WalletAdminNotificationService()) {
+fun Route.phoenixWebhook(incomingLightningPaymentHandler: IncomingLightningPaymentHandler) {
     post("/webhook/phoenixd") {
         val secret = getPhoenixWebhookSecret()
         if (secret.isNullOrBlank()) {
@@ -60,8 +59,7 @@ fun Route.phoenixWebhook(walletAdminNotificationService: WalletAdminNotification
             "Phoenix webhook received: type=${payload.type}, paymentHash=${payload.paymentHash}, amountSat=${payload.amountSat}, externalId=${payload.externalId}",
         )
 
-        PaymentNotifier.broadcast(payload)
-        walletAdminNotificationService.notifyIncomingPaymentReceived(payload)
+        incomingLightningPaymentHandler.handle(payload)
 
         call.respond(HttpStatusCode.OK, "Ok")
     }

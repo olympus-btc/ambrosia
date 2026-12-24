@@ -41,6 +41,7 @@ function renderAdminNotificationSignals(options = {}) {
     enabled: options.enabled ?? true,
     locale: options.locale ?? "en",
     pathname: options.pathname ?? "/store",
+    notificationsRoute: options.notificationsRoute ?? ADMIN_NOTIFICATIONS_ROUTE,
     notificationsTranslations,
   }));
 }
