@@ -121,29 +121,28 @@ fun Route.wallet(
                     call.request.header("X-Forwarded-Proto") == "https"
             val rolePassword = call.receive<RolePassword>()
             val userInfo = call.getCurrentUser() ?: throw InvalidCredentialsException()
-            if (call.respondIfLockedOut(walletPasswordAttemptLockout, userInfo.userId)) return@post
-            val isAuthenticated = authService.authenticateByRole(userInfo.userId, rolePassword.password.toCharArray())
-            if (isAuthenticated == true) {
-                walletPasswordAttemptLockout.reset(userInfo.userId)
-                val token = tokenService.generateWalletAccessToken(userInfo.userId)
-                val decoded = JWT.decode(token)
-                val expiresAt = decoded.expiresAt?.time ?: System.currentTimeMillis()
-                call.response.cookies.append(
-                    Cookie(
-                        name = "walletAccessToken",
-                        value = token,
-                        httpOnly = true,
-                        secure = isSecureRequest,
-                        path = "/",
-                        extensions = mapOf("SameSite" to "Strict"),
-                    ),
+            val walletPasswordIsValid =
+                call.verifyWalletPasswordOrRespondUnauthorized(
+                    authService,
+                    userInfo.userId,
+                    rolePassword.password.toCharArray(),
+                    "Incorrect password",
                 )
-                call.respond(HttpStatusCode.OK, WalletAuthResponse("Login successful", expiresAt))
-            } else {
-                if (!call.recordFailureAndRespondIfLockedOut(walletPasswordAttemptLockout, userInfo.userId)) {
-                    call.respond(HttpStatusCode.Unauthorized)
-                }
-            }
+            if (!walletPasswordIsValid) return@post
+            val token = tokenService.generateWalletAccessToken(userInfo.userId)
+            val decoded = JWT.decode(token)
+            val expiresAt = decoded.expiresAt?.time ?: System.currentTimeMillis()
+            call.response.cookies.append(
+                Cookie(
+                    name = "walletAccessToken",
+                    value = token,
+                    httpOnly = true,
+                    secure = isSecureRequest,
+                    path = "/",
+                    extensions = mapOf("SameSite" to "Strict"),
+                ),
+            )
+            call.respond(HttpStatusCode.OK, WalletAuthResponse("Login successful", expiresAt))
         }
         post("/logout") {
             call.getCurrentUser()?.let { userInfo -> tokenService.revokeWalletToken(userInfo.userId) }
@@ -159,15 +158,14 @@ fun Route.wallet(
                 return@post
             }
             val actorUserId = call.walletActorUserId() ?: throw InvalidCredentialsException()
-            if (call.respondIfLockedOut(walletPasswordAttemptLockout, actorUserId)) return@post
             val currentPasswordIsValid =
-                authService.authenticateByRole(actorUserId, passwordChangeRequest.currentPassword.toCharArray())
-            if (!currentPasswordIsValid) {
-                walletPasswordAttemptLockout.recordFailure(actorUserId)
-                call.respond(HttpStatusCode.Unauthorized, Message("Current password is incorrect"))
-                return@post
-            }
-            walletPasswordAttemptLockout.reset(actorUserId)
+                call.verifyWalletPasswordOrRespondUnauthorized(
+                    authService,
+                    actorUserId,
+                    passwordChangeRequest.currentPassword.toCharArray(),
+                    "Current password is incorrect",
+                )
+            if (!currentPasswordIsValid) return@post
             val passwordWasUpdated =
                 rolesService.updateWalletPasswordForUser(actorUserId, passwordChangeRequest.newPassword.toCharArray())
             if (!passwordWasUpdated) {
@@ -368,7 +366,17 @@ fun Route.wallet(
             walletAdminNotificationService.notifyChannelClosed(actorUserId, closeChannelRequest, closeChannelResult)
             call.respond(HttpStatusCode.OK, closeChannelResult)
         }
-        get("/seed") {
+        post("/seed") {
+            val rolePassword = call.receive<RolePassword>()
+            val actorUserId = call.walletActorUserId() ?: throw InvalidCredentialsException()
+            val walletPasswordIsValid =
+                call.verifyWalletPasswordOrRespondUnauthorized(
+                    authService,
+                    actorUserId,
+                    rolePassword.password.toCharArray(),
+                    "Incorrect password",
+                )
+            if (!walletPasswordIsValid) return@post
             val seed = ActiveLightningBackend.getSeed()
             call.respond(HttpStatusCode.OK, seed)
         }
@@ -512,6 +520,24 @@ private fun Application.initializeLightningBackend(walletAdminNotificationServic
 
 private fun io.ktor.server.application.ApplicationCall.walletActorUserId(): String? =
     principal<JWTPrincipal>()?.getClaim("userId", String::class)
+
+private suspend fun io.ktor.server.application.ApplicationCall.verifyWalletPasswordOrRespondUnauthorized(
+    authService: AuthService,
+    userId: String,
+    walletPassword: CharArray,
+    invalidPasswordMessage: String,
+): Boolean {
+    if (respondIfLockedOut(walletPasswordAttemptLockout, userId)) return false
+    val walletPasswordIsValid = authService.authenticateByRole(userId, walletPassword)
+    if (!walletPasswordIsValid) {
+        if (!recordFailureAndRespondIfLockedOut(walletPasswordAttemptLockout, userId)) {
+            respond(HttpStatusCode.Unauthorized, Message(invalidPasswordMessage))
+        }
+        return false
+    }
+    walletPasswordAttemptLockout.reset(userId)
+    return true
+}
 
 private fun buildPhoenixPaymentReceivedHandler(
     walletAdminNotificationService: WalletAdminNotificationService,

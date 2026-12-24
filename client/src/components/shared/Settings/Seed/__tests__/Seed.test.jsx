@@ -23,7 +23,7 @@ jest.mock("next-intl", () => ({
 jest.mock("@components/auth/WalletGuard", () => function MockWalletGuard({ children, onAuthorized, onCancel }) {
   return (
     <div data-testid="wallet-guard">
-      <button type="button" data-testid="guard-confirm" onClick={onAuthorized}>confirm</button>
+      <button type="button" data-testid="guard-confirm" onClick={() => onAuthorized("wallet-password")}>confirm</button>
       <button type="button" data-testid="guard-cancel" onClick={onCancel}>cancel</button>
       {children}
     </div>
@@ -83,7 +83,7 @@ describe("Seed", () => {
         fireEvent.click(screen.getByTestId("guard-confirm"));
       });
 
-      expect(walletService.getSeed).toHaveBeenCalledTimes(1);
+      expect(walletService.getSeed).toHaveBeenCalledWith("wallet-password");
     });
 
     it("renders seed words after a successful getSeed call", async () => {
