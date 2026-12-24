@@ -26,10 +26,10 @@ class HandlerRequestValidationExceptionTest {
     }
 
     @Test
-    fun `maps a bare IllegalArgumentException to 400 as a fallback for code outside this exception hierarchy`() {
+    fun `maps a bare IllegalArgumentException to 400 without leaking the JDK-thrown message`() {
         val bareIllegalArgumentHandlerResponse = responseForThrowing(IllegalArgumentException("amountSat must be positive"))
 
         assertEquals(HttpStatusCode.BadRequest, bareIllegalArgumentHandlerResponse.status)
-        assertEquals("""{"message":"amountSat must be positive"}""", bareIllegalArgumentHandlerResponse.body)
+        assertEquals("""{"message":"Invalid request"}""", bareIllegalArgumentHandlerResponse.body)
     }
 }
