@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 
 import { Button, Card, CardBody, addToast } from "@heroui/react";
-import { AlertCircle, Clock, RefreshCw, X } from "lucide-react";
+import { AlertCircle, Clock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useCurrency } from "@/components/hooks/useCurrency";
+import { RefreshButton } from "@/components/shared/RefreshButton";
 import { CloseTurnModal } from "@/components/turn/CloseTurnModal";
 import { useTurn } from "@/hooks/turn/useTurn";
 import { useCashDrawer } from "@/hooks/useCashDrawer";
@@ -158,22 +159,18 @@ export function ShiftWidget() {
               </div>
 
               {metricsRefreshFailed && (
-                <div className="flex items-start justify-between gap-2 rounded-md border border-warning-300 bg-warning-50 p-2 text-warning-800">
+                <div role="status" className="flex items-start justify-between gap-2 rounded-lg border border-warning-200 bg-warning-50 p-2 text-warning-800">
                   <div className="flex items-start gap-2 text-xs">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
                     <span>{shiftTranslations("metricsMayBeOutdated")}</span>
                   </div>
-                  <Button
-                    isIconOnly
+                  <RefreshButton
                     size="sm"
-                    variant="light"
                     aria-label={shiftTranslations("retryMetrics")}
                     title={shiftTranslations("retryMetrics")}
                     isLoading={ticketsLoading}
                     onPress={refreshShiftTickets}
-                  >
-                    <RefreshCw className="h-4 w-4" />
-                  </Button>
+                  />
                 </div>
               )}
 

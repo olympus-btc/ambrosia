@@ -148,7 +148,7 @@ describe("ShiftWidget", () => {
     it("shows stale metrics warning and retries the refresh", async () => {
       const cashier = await renderExpanded({ metricsRefreshFailed: true });
 
-      expect(screen.getByText("metricsMayBeOutdated")).toBeInTheDocument();
+      expect(await screen.findByText("metricsMayBeOutdated")).toBeInTheDocument();
       await cashier.click(screen.getByRole("button", { name: "retryMetrics" }));
 
       expect(mockRefreshShiftTickets).toHaveBeenCalledTimes(1);

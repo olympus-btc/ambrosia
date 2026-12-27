@@ -13,10 +13,11 @@ import {
   ModalHeader,
   NumberInput,
 } from "@heroui/react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { usePrinters } from "@/components/pages/Store/hooks/usePrinter";
+import { RefreshButton } from "@/components/shared/RefreshButton";
 import { toNumberInputValue } from "@/components/utils/numberParsers";
 import { useTurn } from "@/hooks/turn/useTurn";
 import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
@@ -93,22 +94,21 @@ export function CloseTurnModal({
             </div>
 
             {metricsRefreshFailed && (
-              <div className="flex items-center justify-between gap-3 rounded-md border border-warning-300 bg-warning-50 p-3 text-warning-800">
+              <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-warning-200 bg-warning-50 p-3 text-warning-800">
                 <div className="flex items-start gap-2 text-sm">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
                   <span>{shiftTranslations("metricsMayBeOutdated")}</span>
                 </div>
-                <Button
-                  isIconOnly
+                <RefreshButton
                   size="sm"
-                  variant="light"
+                  showLabelOnMobile
                   aria-label={shiftTranslations("retryMetrics")}
                   title={shiftTranslations("retryMetrics")}
                   isLoading={ticketsLoading}
                   onPress={refreshShiftTickets}
                 >
-                  <RefreshCw className="h-4 w-4" />
-                </Button>
+                  {shiftTranslations("retryMetrics")}
+                </RefreshButton>
               </div>
             )}
 

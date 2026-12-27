@@ -3,6 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getOpenShiftBreakdown } from "@/services/shiftsService";
 
+const METRICS_RETRY_DELAY_MS = 300;
+
+function shouldRetryMetricsRequest(metricsRequestError) {
+  const responseStatus = metricsRequestError?.status;
+  return responseStatus == null || responseStatus === 408 || responseStatus === 429 || responseStatus >= 500;
+}
+
 export function useShiftTicketMetrics(openShiftData) {
   const [totalBalance, setTotalBalance] = useState(0);
   const [totalTips, setTotalTips] = useState(0);
@@ -22,7 +29,17 @@ export function useShiftTicketMetrics(openShiftData) {
     setMetricsLoading(true);
     setMetricsRefreshFailed(false);
     try {
-      const openShiftBreakdown = await getOpenShiftBreakdown();
+      let openShiftBreakdown;
+      try {
+        openShiftBreakdown = await getOpenShiftBreakdown();
+      } catch (metricsRequestError) {
+        if (!shouldRetryMetricsRequest(metricsRequestError)) throw metricsRequestError;
+
+        await new Promise((resolveRetryDelay) => setTimeout(resolveRetryDelay, METRICS_RETRY_DELAY_MS));
+        if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
+
+        openShiftBreakdown = await getOpenShiftBreakdown();
+      }
       if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
       setTotalBalance(openShiftBreakdown?.totalSales ?? 0);
