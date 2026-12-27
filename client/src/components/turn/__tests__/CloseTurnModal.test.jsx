@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const mockAddToast = jest.fn();
+const mockRefreshShiftTickets = jest.fn();
 jest.mock("@heroui/react", () => ({
   ...jest.requireActual("@heroui/react"),
   addToast: (...args) => mockAddToast(...args),
@@ -38,11 +39,14 @@ function setupMocks({
   byPaymentMethod = [],
   ticketsLoading = false,
   breakdownLoading = false,
+  metricsRefreshFailed = false,
   printerConfigs = [],
   loadingConfigs = false,
 } = {}) {
   useTurn.mockReturnValue({
     totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, ticketsLoading, breakdownLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets: mockRefreshShiftTickets,
   });
   usePrinters.mockReturnValue({ printTicket: jest.fn(), printerConfigs, loadingConfigs });
 }
@@ -114,6 +118,19 @@ describe("CloseTurnModal", () => {
       expect(screen.queryByText("close.confirming")).not.toBeInTheDocument();
       expect(screen.getAllByText("$250.00").length).toBeGreaterThan(0);
       expect(screen.getByText("5")).toBeInTheDocument();
+    });
+  });
+
+  describe("metrics refresh failure", () => {
+    it("shows the stale totals warning and retries the metrics refresh", async () => {
+      const cashier = userEvent.setup();
+      setupMocks({ metricsRefreshFailed: true });
+      renderModal();
+
+      expect(screen.getByText("metricsMayBeOutdated")).toBeInTheDocument();
+      await cashier.click(screen.getByRole("button", { name: "retryMetrics" }));
+
+      expect(mockRefreshShiftTickets).toHaveBeenCalledTimes(1);
     });
   });
 

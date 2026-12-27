@@ -45,6 +45,7 @@ describe("useShiftTicketMetrics", () => {
       refundedCashTotal: 0,
       totalTickets: 0,
       byPaymentMethod: [],
+      metricsRefreshFailed: false,
       ticketsLoading: false,
       breakdownLoading: false,
     });
@@ -103,7 +104,7 @@ describe("useShiftTicketMetrics", () => {
     });
   });
 
-  it("retains the last metrics when a refresh request fails", async () => {
+  it("marks retained metrics stale after a failed refresh and clears the state after retry succeeds", async () => {
     const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
     await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
 
@@ -115,6 +116,15 @@ describe("useShiftTicketMetrics", () => {
     expect(result.current.totalBalance).toBe(125.5);
     expect(result.current.totalTickets).toBe(3);
     expect(result.current.ticketsLoading).toBe(false);
+    expect(result.current.metricsRefreshFailed).toBe(true);
+
+    getOpenShiftBreakdown.mockResolvedValueOnce({ ...OPEN_SHIFT_BREAKDOWN, totalSales: 200 });
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.totalBalance).toBe(200);
+    expect(result.current.metricsRefreshFailed).toBe(false);
   });
 
   it("ignores an older request that resolves after a newer refresh", async () => {
@@ -163,6 +173,7 @@ describe("useShiftTicketMetrics", () => {
       refundedCashTotal: 0,
       totalTickets: 0,
       byPaymentMethod: [],
+      metricsRefreshFailed: false,
       ticketsLoading: false,
       breakdownLoading: false,
     });
