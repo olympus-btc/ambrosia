@@ -8,9 +8,11 @@ export function printHtmlDocument({ htmlContent, title = "Document" }) {
   }
 
   printWindow.addEventListener("load", () => {
-    printWindow.document.title = title;
-    printWindow.focus();
-    printWindow.print();
-    URL.revokeObjectURL(printDocumentUrl);
+    printWindow.document.fonts.ready.then(() => {
+      printWindow.document.title = title;
+      printWindow.focus();
+      printWindow.print();
+      URL.revokeObjectURL(printDocumentUrl);
+    });
   }, { once: true });
 }
