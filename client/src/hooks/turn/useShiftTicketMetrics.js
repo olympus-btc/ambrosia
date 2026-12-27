@@ -11,6 +11,7 @@ export function useShiftTicketMetrics(openShiftData) {
   const [totalTickets, setTotalTickets] = useState(0);
   const [byPaymentMethod, setByPaymentMethod] = useState([]);
   const [metricsLoading, setMetricsLoading] = useState(false);
+  const [metricsRefreshFailed, setMetricsRefreshFailed] = useState(false);
   const latestMetricsRequestIdRef = useRef(0);
 
   const fetchShiftMetrics = useCallback(async () => {
@@ -19,6 +20,7 @@ export function useShiftTicketMetrics(openShiftData) {
     const metricsRequestId = latestMetricsRequestIdRef.current + 1;
     latestMetricsRequestIdRef.current = metricsRequestId;
     setMetricsLoading(true);
+    setMetricsRefreshFailed(false);
     try {
       const openShiftBreakdown = await getOpenShiftBreakdown();
       if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
@@ -30,6 +32,9 @@ export function useShiftTicketMetrics(openShiftData) {
       setTotalTickets(openShiftBreakdown?.totalTickets ?? 0);
       setByPaymentMethod(openShiftBreakdown?.byPaymentMethod ?? []);
     } catch {
+      if (metricsRequestId === latestMetricsRequestIdRef.current) {
+        setMetricsRefreshFailed(true);
+      }
     } finally {
       if (metricsRequestId === latestMetricsRequestIdRef.current) {
         setMetricsLoading(false);
@@ -50,6 +55,7 @@ export function useShiftTicketMetrics(openShiftData) {
     setTotalTickets(0);
     setByPaymentMethod([]);
     setMetricsLoading(false);
+    setMetricsRefreshFailed(false);
   }, []);
 
   return {
@@ -59,6 +65,7 @@ export function useShiftTicketMetrics(openShiftData) {
     refundedCashTotal,
     totalTickets,
     byPaymentMethod,
+    metricsRefreshFailed,
     ticketsLoading: metricsLoading,
     breakdownLoading: metricsLoading,
     refresh: fetchShiftMetrics,

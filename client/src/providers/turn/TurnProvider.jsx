@@ -22,6 +22,7 @@ export function TurnProvider({ children }) {
     refundedCashTotal,
     totalTickets,
     byPaymentMethod,
+    metricsRefreshFailed,
     ticketsLoading,
     breakdownLoading,
     refresh: refreshShiftTickets,
@@ -96,6 +97,7 @@ export function TurnProvider({ children }) {
       refundedCashTotal,
       totalTickets,
       byPaymentMethod,
+      metricsRefreshFailed,
       ticketsLoading,
       breakdownLoading,
       refreshShiftTickets,
@@ -103,7 +105,7 @@ export function TurnProvider({ children }) {
     [
       openTurnId, openShiftData, loading, error,
       updateTurn, refreshTurn, loadOpenTurn, openShift, closeShift,
-      totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, ticketsLoading, breakdownLoading,
+      totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, metricsRefreshFailed, ticketsLoading, breakdownLoading,
       refreshShiftTickets,
     ],
   );

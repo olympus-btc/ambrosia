@@ -13,7 +13,7 @@ import {
   ModalHeader,
   NumberInput,
 } from "@heroui/react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { usePrinters } from "@/components/pages/Store/hooks/usePrinter";
@@ -36,7 +36,16 @@ export function CloseTurnModal({
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
   const {
-    totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, ticketsLoading, breakdownLoading,
+    totalBalance,
+    totalTips,
+    cashTotal,
+    refundedCashTotal,
+    totalTickets,
+    byPaymentMethod,
+    ticketsLoading,
+    breakdownLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets,
   } = useTurn();
 
   const { printerConfigs, loadingConfigs } = usePrinters();
@@ -82,6 +91,26 @@ export function CloseTurnModal({
               <AlertCircle className="w-5 h-5 text-orange-600" />
               <span className="text-deep font-medium">{reportsTranslations("close.modalQuestion")}</span>
             </div>
+
+            {metricsRefreshFailed && (
+              <div className="flex items-center justify-between gap-3 rounded-md border border-warning-300 bg-warning-50 p-3 text-warning-800">
+                <div className="flex items-start gap-2 text-sm">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{shiftTranslations("metricsMayBeOutdated")}</span>
+                </div>
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="light"
+                  aria-label={shiftTranslations("retryMetrics")}
+                  title={shiftTranslations("retryMetrics")}
+                  isLoading={ticketsLoading}
+                  onPress={refreshShiftTickets}
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
 
             <NumberInput
               label={shiftTranslations("finalAmount")}

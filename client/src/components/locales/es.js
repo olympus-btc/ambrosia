@@ -143,6 +143,8 @@ const componentsEs = {
     cashRefunds: "Reembolsos en efectivo",
     totalTickets: "Total de tickets",
     byPaymentMethod: "Por método de pago",
+    metricsMayBeOutdated: "Los totales del turno podrían estar desactualizados. Intenta actualizarlos.",
+    retryMetrics: "Actualizar totales del turno",
     expectedTotal: "Total esperado",
     difference: "Diferencia",
     shiftActive: "Turno activo",

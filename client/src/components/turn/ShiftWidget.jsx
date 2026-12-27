@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { Button, Card, CardBody, addToast } from "@heroui/react";
-import { Clock, X } from "lucide-react";
+import { AlertCircle, Clock, RefreshCw, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useCurrency } from "@/components/hooks/useCurrency";
@@ -23,7 +23,16 @@ export function ShiftWidget() {
   const [closingTurn, setClosingTurn] = useState(false);
 
   const shiftTranslations = useTranslations("shifts");
-  const { openTurn, openShiftData, closeShift, totalBalance, totalTickets, ticketsLoading } = useTurn();
+  const {
+    openTurn,
+    openShiftData,
+    closeShift,
+    totalBalance,
+    totalTickets,
+    ticketsLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets,
+  } = useTurn();
   const { formatAmount } = useCurrency();
   const { openCashDrawer, openCashDrawerForShiftClose } = useCashDrawer();
   const [openingCashDrawer, setOpeningCashDrawer] = useState(false);
@@ -147,6 +156,26 @@ export function ShiftWidget() {
                   <span>{formatCurrency(openShiftData?.initialAmount ?? 0)}</span>
                 </div>
               </div>
+
+              {metricsRefreshFailed && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-warning-300 bg-warning-50 p-2 text-warning-800">
+                  <div className="flex items-start gap-2 text-xs">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{shiftTranslations("metricsMayBeOutdated")}</span>
+                  </div>
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="light"
+                    aria-label={shiftTranslations("retryMetrics")}
+                    title={shiftTranslations("retryMetrics")}
+                    isLoading={ticketsLoading}
+                    onPress={refreshShiftTickets}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
 
               <RequirePermission allOf={["cash_drawer_open"]}>
                 <Button
