@@ -6,6 +6,7 @@ import pos.ambrosia.models.phoenix.PayInvoiceRequest
 import pos.ambrosia.models.phoenix.PayOfferRequest
 import pos.ambrosia.utils.RequestValidationException
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class PhoenixModelsValidationTest {
@@ -16,6 +17,25 @@ class PhoenixModelsValidationTest {
         assertFailsWith<RequestValidationException> { validRequest.copy(description = "x".repeat(5001)) }
         assertFailsWith<RequestValidationException> { validRequest.copy(externalId = "x".repeat(501)) }
         assertFailsWith<RequestValidationException> { validRequest.copy(exchangeRateCurrency = "x".repeat(11)) }
+    }
+
+    @Test
+    fun `rejects CreateInvoiceRequest expirySeconds outside the allowed range`() {
+        val validRequest = CreateInvoiceRequest(description = "coffee and a pastry")
+
+        assertFailsWith<RequestValidationException> { validRequest.copy(expirySeconds = -1) }
+        assertFailsWith<RequestValidationException> { validRequest.copy(expirySeconds = 0) }
+        assertFailsWith<RequestValidationException> { validRequest.copy(expirySeconds = 59) }
+        assertFailsWith<RequestValidationException> { validRequest.copy(expirySeconds = 2_592_001) }
+    }
+
+    @Test
+    fun `accepts CreateInvoiceRequest expirySeconds at the range boundaries or left unset`() {
+        val validRequest = CreateInvoiceRequest(description = "coffee and a pastry")
+
+        assertEquals(60, validRequest.copy(expirySeconds = 60).expirySeconds)
+        assertEquals(2_592_000, validRequest.copy(expirySeconds = 2_592_000).expirySeconds)
+        assertEquals(null, validRequest.copy(expirySeconds = null).expirySeconds)
     }
 
     @Test
