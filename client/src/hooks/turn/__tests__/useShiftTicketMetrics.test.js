@@ -104,15 +104,56 @@ describe("useShiftTicketMetrics", () => {
     });
   });
 
-  it("marks retained metrics stale after a failed refresh and clears the state after retry succeeds", async () => {
+  it("automatically retries a transient network failure once", async () => {
     const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
     await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
 
-    getOpenShiftBreakdown.mockRejectedValueOnce(new Error("metrics unavailable"));
+    getOpenShiftBreakdown
+      .mockRejectedValueOnce(new TypeError("network unavailable"))
+      .mockResolvedValueOnce({ ...OPEN_SHIFT_BREAKDOWN, totalSales: 200 });
     await act(async () => {
       await result.current.refresh();
     });
 
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(result.current.totalBalance).toBe(200);
+    expect(result.current.ticketsLoading).toBe(false);
+    expect(result.current.metricsRefreshFailed).toBe(false);
+  });
+
+  it.each([408, 429, 503])("automatically retries HTTP %s once", async (responseStatus) => {
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    const transientHttpError = new Error("metrics unavailable");
+    transientHttpError.status = responseStatus;
+    getOpenShiftBreakdown
+      .mockRejectedValueOnce(transientHttpError)
+      .mockResolvedValueOnce({ ...OPEN_SHIFT_BREAKDOWN, totalSales: 200 });
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(result.current.totalBalance).toBe(200);
+    expect(result.current.metricsRefreshFailed).toBe(false);
+  });
+
+  it("marks retained metrics stale after the automatic retry fails and clears the state after manual retry succeeds", async () => {
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    const transientHttpError = new Error("metrics unavailable");
+    transientHttpError.status = 503;
+    getOpenShiftBreakdown
+      .mockRejectedValueOnce(transientHttpError)
+      .mockRejectedValueOnce(transientHttpError);
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
     expect(result.current.totalBalance).toBe(125.5);
     expect(result.current.totalTickets).toBe(3);
     expect(result.current.ticketsLoading).toBe(false);
@@ -125,6 +166,22 @@ describe("useShiftTicketMetrics", () => {
 
     expect(result.current.totalBalance).toBe(200);
     expect(result.current.metricsRefreshFailed).toBe(false);
+  });
+
+  it("does not retry non-retryable client errors", async () => {
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    const unauthorizedError = new Error("unauthorized");
+    unauthorizedError.status = 401;
+    getOpenShiftBreakdown.mockRejectedValueOnce(unauthorizedError);
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(2);
+    expect(result.current.metricsRefreshFailed).toBe(true);
   });
 
   it("ignores an older request that resolves after a newer refresh", async () => {
