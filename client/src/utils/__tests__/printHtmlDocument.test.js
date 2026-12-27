@@ -19,11 +19,17 @@ describe("printHtmlDocument", () => {
     URL.revokeObjectURL = originalRevokeObjectURL;
   });
 
-  it("opens the html document blob and prints after it loads", () => {
+  it("opens the html document blob and prints after it loads and its fonts are ready", async () => {
     let loadHandler;
+    let markFontsReady;
     const printWindow = {
       document: {
         title: "",
+        fonts: {
+          ready: new Promise((resolve) => {
+            markFontsReady = resolve;
+          }),
+        },
       },
       focus: jest.fn(),
       print: jest.fn(),
@@ -43,6 +49,12 @@ describe("printHtmlDocument", () => {
     expect(printWindow.addEventListener).toHaveBeenCalledWith("load", expect.any(Function), { once: true });
 
     loadHandler();
+    await Promise.resolve();
+
+    expect(printWindow.print).not.toHaveBeenCalled();
+
+    markFontsReady();
+    await printWindow.document.fonts.ready;
 
     expect(printWindow.document.title).toBe("Invoice 2026-0001");
     expect(printWindow.focus).toHaveBeenCalledTimes(1);
