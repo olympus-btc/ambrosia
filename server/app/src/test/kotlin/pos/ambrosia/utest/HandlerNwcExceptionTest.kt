@@ -42,11 +42,11 @@ class HandlerNwcExceptionTest {
     }
 
     @Test
-    fun `maps PhoenixServiceException to wallet error response with category`() {
+    fun `maps PhoenixServiceException to wallet error response without leaking the wrapped message`() {
         val phoenixServiceHandlerResponse =
             responseForThrowing(
                 PhoenixServiceException(
-                    message = "Recipient node rejected the payment",
+                    message = "Failed to pay invoice on Phoenix: Connection reset by peer at 10.0.4.12",
                     code = "recipient_rejected_payment",
                     category = "remote_routing",
                     statusCode = 422,
@@ -55,7 +55,7 @@ class HandlerNwcExceptionTest {
 
         assertEquals(HttpStatusCode.UnprocessableEntity, phoenixServiceHandlerResponse.status)
         assertEquals(
-            """{"message":"Recipient node rejected the payment","code":"recipient_rejected_payment","source":"phoenixd","category":"remote_routing"}""",
+            """{"message":"Lightning node service error","code":"recipient_rejected_payment","source":"phoenixd","category":"remote_routing"}""",
             phoenixServiceHandlerResponse.body,
         )
     }

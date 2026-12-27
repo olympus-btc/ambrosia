@@ -2,13 +2,18 @@ package pos.ambrosia.utils
 
 import java.io.IOException
 
+abstract class ClientMessageException(
+    message: String,
+    val statusCode: Int,
+) : Exception(message)
+
 class InvalidCredentialsException(
     message: String = "Invalid credentials",
 ) : IllegalArgumentException(message)
 
 class InvalidCurrentUserPinException(
     message: String = "Invalid current user PIN",
-) : IllegalArgumentException(message)
+) : ClientMessageException(message, statusCode = 403)
 
 class AdminOnlyException(
     message: String = "Admin privileges required",
@@ -116,11 +121,11 @@ class PendingImportAlreadyStagedException(
 
 class ResourceNotFoundException(
     message: String = "Resource not found",
-) : RuntimeException(message)
+) : ClientMessageException(message, statusCode = 404)
 
 class InvalidTimeEntryException(
     message: String = "Invalid time entry",
-) : IllegalArgumentException(message)
+) : ClientMessageException(message, statusCode = 400)
 
 class InvalidLogRequestException(
     message: String = "Invalid log request",
@@ -148,7 +153,7 @@ class UnsupportedUploadTypeException(
 
 class InitialSetupException(
     message: String = "Initial setup failed",
-) : RuntimeException(message)
+) : ClientMessageException(message, statusCode = 400)
 
 class DatabaseException(
     message: String = "Database operation failed",
@@ -160,7 +165,10 @@ class PaymentNotConfirmedException(
 
 class ProductIsBundleComponentException(
     val bundleNames: List<String>,
-) : IllegalStateException("Product is a component of bundles: ${bundleNames.joinToString(", ")}")
+) : ClientMessageException(
+        "Product is a component of bundles: ${bundleNames.joinToString(", ")}",
+        statusCode = 409,
+    )
 
 class OrderAlreadyRefundedException(
     message: String = "Order has already been refunded",
@@ -176,7 +184,7 @@ class OrderNotRefundableException(
 
 class RequestValidationException(
     message: String,
-) : IllegalArgumentException(message)
+) : ClientMessageException(message, statusCode = 400)
 
 class MalformedSecretsEnvelopeException(
     message: String = "Malformed secrets envelope",
