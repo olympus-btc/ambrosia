@@ -118,7 +118,7 @@ function buildLightningInstructionsMarkup(invoice, documentTranslations) {
   if (!invoice?.bolt11) return "";
 
   return `
-    <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
+    <section style="border:1px solid #bbf7d0;border-radius:8px;break-inside:avoid;padding:14px;">
       <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(documentTranslations.lightningDetails)}</h2>
       ${buildLightningValidUntilMarkup(invoice, documentTranslations)}
       <div style="align-items:flex-start;display:flex;gap:16px;margin-top:16px;">
