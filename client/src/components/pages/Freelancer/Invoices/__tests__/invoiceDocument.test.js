@@ -1,4 +1,8 @@
 import { buildFreelanceInvoiceHtmlDocument } from "../invoiceDocument";
+import {
+  LIGHTNING_INVOICE_SELECTION_FONT_FAMILY,
+  calculateLightningInvoiceSelectionFontMetrics,
+} from "../lightningInvoiceSelectionFont";
 
 const documentTranslations = {
   invoiceTitle: "Invoice",
@@ -45,6 +49,7 @@ const lineItem = {
 };
 
 const canvasContext = { scale: jest.fn(), fillText: jest.fn() };
+const selectableLightningInvoiceSelector = `span[style*="font-family:${LIGHTNING_INVOICE_SELECTION_FONT_FAMILY}"]`;
 
 describe("buildFreelanceInvoiceHtmlDocument", () => {
   beforeEach(() => {
@@ -128,19 +133,18 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
       },
     });
     const parsedInvoiceDocument = new DOMParser().parseFromString(invoiceHtmlDocument, "text/html");
-    const selectableTexts = [...parsedInvoiceDocument.querySelectorAll("svg text")];
+    const selectableTexts = [...parsedInvoiceDocument.querySelectorAll(selectableLightningInvoiceSelector)];
     const drawnInvoice = canvasContext.fillText.mock.calls.map(([character]) => character).join("");
 
     expect(selectableTexts).toHaveLength(1);
     expect(selectableTexts[0].textContent).toBe(longLightningInvoice);
-    expect(parsedInvoiceDocument.querySelector("svg image").getAttribute("href")).toBe("data:image/png;base64,invoice");
+    expect(parsedInvoiceDocument.querySelector('img[src="data:image/png;base64,invoice"]')).not.toBeNull();
     expect(drawnInvoice).toBe(longLightningInvoice);
     expect(parsedInvoiceDocument.body.textContent.split(longLightningInvoice)).toHaveLength(2);
     expect(invoiceHtmlDocument).toContain("Triple-click the box to copy");
   });
 
-  it("spans the selectable Lightning invoice across the visible text with wide first and last characters so selection handles at the box edges cover every character", () => {
-    const lightningInvoice = `lnbc1${"q".repeat(340)}x7h`;
+  function buildLightningCopyArea(lightningInvoice) {
     const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
       businessConfig,
       documentTranslations,
@@ -152,26 +156,79 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
       },
     });
     const parsedInvoiceDocument = new DOMParser().parseFromString(invoiceHtmlDocument, "text/html");
-    const visibleInvoiceImage = parsedInvoiceDocument.querySelector("svg image");
-    const selectableText = parsedInvoiceDocument.querySelector("svg text");
-    const selectableTextSpans = [...selectableText.children];
-    const [firstCharacterSpan, middleCharactersSpan, lastCharacterSpan] = selectableTextSpans;
-    const textLengthOf = (selectableTextSpan) => Number(selectableTextSpan.getAttribute("textLength"));
-    const middleCharacterWidth = textLengthOf(middleCharactersSpan) / middleCharactersSpan.textContent.length;
-    const selectableTextWidth = selectableTextSpans.reduce((totalWidth, selectableTextSpan) => totalWidth + textLengthOf(selectableTextSpan), 0);
+    const selectableText = parsedInvoiceDocument.querySelector(selectableLightningInvoiceSelector);
+    const visibleInvoiceImage = parsedInvoiceDocument.querySelector('img[src="data:image/png;base64,invoice"]');
+    const encodedFont = invoiceHtmlDocument.match(/data:font\/ttf;base64,([^)]+)\)/)[1];
+    const fontFile = Uint8Array.from(atob(encodedFont), (character) => character.charCodeAt(0));
+    const fontTableTags = Array.from(
+      { length: (fontFile[4] << 8) | fontFile[5] },
+      (_, tableIndex) => String.fromCharCode(...fontFile.slice(12 + tableIndex * 16, 16 + tableIndex * 16)),
+    );
 
-    expect([...selectableText.childNodes].map((childNode) => childNode.nodeName)).toEqual(["tspan", "tspan", "tspan"]);
-    expect(firstCharacterSpan.textContent).toBe("l");
-    expect(lastCharacterSpan.textContent).toBe("h");
-    expect(selectableTextSpans.map((selectableTextSpan) => selectableTextSpan.getAttribute("lengthAdjust"))).toEqual([
-      "spacingAndGlyphs",
-      "spacingAndGlyphs",
-      "spacingAndGlyphs",
-    ]);
-    expect(selectableText.getAttribute("transform")).toMatch(new RegExp(`^translate\\(${visibleInvoiceImage.getAttribute("x")} `));
-    expect(selectableTextWidth).toBeCloseTo(Number(visibleInvoiceImage.getAttribute("width")), 1);
-    expect(textLengthOf(firstCharacterSpan)).toBeGreaterThan(middleCharacterWidth * 20);
-    expect(textLengthOf(lastCharacterSpan)).toBeGreaterThan(middleCharacterWidth * 20);
+    return { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea: selectableText.parentElement, fontTableTags };
+  }
+
+  function useBrowserBrands(brands) {
+    Object.defineProperty(window.navigator, "userAgentData", { value: brands && { brands }, configurable: true });
+  }
+
+  afterEach(() => {
+    delete window.navigator.userAgentData;
+  });
+
+  it("lays the selectable Lightning invoice over the visible one in a font sized for this invoice", () => {
+    const lightningInvoice = `lnbc1${"q".repeat(340)}x7h`;
+    const { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea } = buildLightningCopyArea(lightningInvoice);
+
+    expect(invoiceHtmlDocument).toMatch(new RegExp(`@font-face\\{font-family:"${LIGHTNING_INVOICE_SELECTION_FONT_FAMILY}";src:url\\(data:font/ttf;base64,`));
+    expect(selectableText.textContent).toBe(lightningInvoice);
+    expect(selectableText.style.lineHeight).toBe(copyArea.style.height);
+    expect(selectableText.style.paddingLeft).toBe(visibleInvoiceImage.style.marginLeft);
+    expect(selectableText.style.whiteSpace).toBe("nowrap");
+    expect(copyArea.firstElementChild).toBe(selectableText);
+  });
+
+  it("prints the selectable Lightning invoice before the copy hint so iOS can select its last character", () => {
+    const { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea } = buildLightningCopyArea("lnbc1invoice");
+    const copyHintPosition = invoiceHtmlDocument.indexOf(documentTranslations.lightningCopyHint);
+
+    expect(invoiceHtmlDocument.indexOf("lnbc1invoice</span>")).toBeLessThan(copyHintPosition);
+    expect(copyArea.closest("section").getAttribute("style")).toContain("break-inside:avoid;");
+    [copyArea, selectableText, visibleInvoiceImage].forEach((copyAreaElement) => {
+      expect(copyAreaElement.style.position).toBe("");
+      expect(copyAreaElement.style.transform).toBe("");
+      expect(copyAreaElement.style.opacity).toBe("");
+    });
+  });
+
+  it("widens the first and last selectable characters when a Chromium-based browser prints the PDF", () => {
+    useBrowserBrands([{ brand: "Chromium", version: "149" }, { brand: "Google Chrome", version: "149" }]);
+    const lightningInvoice = `lnbc1${"q".repeat(340)}x7h`;
+    const { selectableText, visibleInvoiceImage, copyArea, fontTableTags } = buildLightningCopyArea(lightningInvoice);
+    const selectionFontMetrics = calculateLightningInvoiceSelectionFontMetrics({
+      characterCount: lightningInvoice.length,
+      selectableWidth: parseFloat(visibleInvoiceImage.style.width),
+      selectableHeight: parseFloat(copyArea.style.height),
+      edgeCharacterWidth: 7.3 * 5,
+    });
+
+    expect(fontTableTags).toContain("GSUB");
+    expect(selectableText.style.fontSize).toBe(`${selectionFontMetrics.fontSize}px`);
+  });
+
+  it("keeps every selectable character the same width when a browser that loses substituted glyph text prints the PDF", () => {
+    useBrowserBrands(undefined);
+    const lightningInvoice = `lnbc1${"q".repeat(340)}x7h`;
+    const { selectableText, visibleInvoiceImage, copyArea, fontTableTags } = buildLightningCopyArea(lightningInvoice);
+    const selectionFontMetrics = calculateLightningInvoiceSelectionFontMetrics({
+      characterCount: lightningInvoice.length,
+      selectableWidth: parseFloat(visibleInvoiceImage.style.width),
+      selectableHeight: parseFloat(copyArea.style.height),
+      edgeCharacterWidth: 0,
+    });
+
+    expect(fontTableTags).not.toContain("GSUB");
+    expect(selectableText.style.fontSize).toBe(`${selectionFontMetrics.fontSize}px`);
   });
 
   it("renders the Lightning invoice expiry date when it is known", () => {
