@@ -123,6 +123,7 @@ Previously slow:
 - **`ambrosia/http_client.py`** - HTTP client for making async requests
 - **`ambrosia/test_server.py`** - Server lifecycle management (start/stop)
 - **`ambrosia/api_utils.py`** - HTTP response assertion helper functions
+- **`ambrosia/fake_phoenixd.py`** - In-process phoenixd double for Lightning invoice payments
 
 ## Test Workflow
 

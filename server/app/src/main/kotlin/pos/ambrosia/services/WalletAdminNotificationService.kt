@@ -13,6 +13,7 @@ import pos.ambrosia.logger
 import pos.ambrosia.models.AdminNotificationCategories
 import pos.ambrosia.models.AdminNotificationEvent
 import pos.ambrosia.models.AdminNotificationStatuses
+import pos.ambrosia.models.FreelanceInvoiceResponse
 import pos.ambrosia.models.WalletAdminNotificationTypes
 import pos.ambrosia.models.phoenix.CloseChannelRequest
 import pos.ambrosia.models.phoenix.CloseChannelResponse
@@ -195,7 +196,7 @@ class WalletAdminNotificationService(
     }
 
     fun notifyIncomingPaymentReceived(paymentNotification: PaymentNotification) {
-        if (paymentNotification.type != PHOENIX_PAYMENT_RECEIVED_TYPE) return
+        if (!paymentNotification.isPaymentReceived()) return
 
         createWalletNotification(
             AdminNotificationEvent(
@@ -213,6 +214,41 @@ class WalletAdminNotificationService(
                         putOptional("paymentHash", paymentNotification.paymentHash)
                         putOptional("externalId", paymentNotification.externalId)
                         putOptional("phoenixTimestamp", paymentNotification.timestamp)
+                    }.toString(),
+            ),
+        )
+    }
+
+    fun notifyInvoicePaid(
+        paymentNotification: PaymentNotification,
+        freelanceInvoice: FreelanceInvoiceResponse,
+        wasPaidTwice: Boolean,
+    ) {
+        val notificationType =
+            if (wasPaidTwice) WalletAdminNotificationTypes.INVOICE_PAID_TWICE else WalletAdminNotificationTypes.INVOICE_PAID
+        val receivedSats = paymentNotification.amountSat ?: 0
+        createWalletNotification(
+            AdminNotificationEvent(
+                category = AdminNotificationCategories.WALLET,
+                type = notificationType,
+                title = if (wasPaidTwice) "Invoice paid twice" else "Invoice paid",
+                body =
+                    if (wasPaidTwice) {
+                        "Invoice ${freelanceInvoice.invoiceNumber} was already paid and received another $receivedSats sats"
+                    } else {
+                        "${freelanceInvoice.clientName} paid invoice ${freelanceInvoice.invoiceNumber} with $receivedSats sats"
+                    },
+                actorUserName = "Phoenix webhook",
+                actorRole = "system",
+                status = if (wasPaidTwice) AdminNotificationStatuses.WARNING else AdminNotificationStatuses.SUCCESS,
+                dedupeKey = "$INVOICE_PAYMENT_DEDUPE_PREFIX:${freelanceInvoice.paymentHash}",
+                metadataJson =
+                    buildJsonObject {
+                        putOptional("amountSats", paymentNotification.amountSat)
+                        putOptional("paymentHash", paymentNotification.paymentHash)
+                        put("invoiceId", freelanceInvoice.id)
+                        put("invoiceNumber", freelanceInvoice.invoiceNumber)
+                        put("clientName", freelanceInvoice.clientName)
                     }.toString(),
             ),
         )
@@ -301,7 +337,7 @@ class WalletAdminNotificationService(
 
     private companion object {
         const val MAX_METADATA_TEXT_LENGTH = 500
-        const val PHOENIX_PAYMENT_RECEIVED_TYPE = "payment_received"
+        const val INVOICE_PAYMENT_DEDUPE_PREFIX = "wallet.invoice.payment"
     }
 }
 

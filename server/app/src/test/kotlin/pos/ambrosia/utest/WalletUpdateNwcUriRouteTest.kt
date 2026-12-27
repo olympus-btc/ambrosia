@@ -15,6 +15,7 @@ import io.ktor.server.testing.testApplication
 import kotlinx.io.files.Path
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.api.createConfiguredIncomingLightningPaymentHandler
 import pos.ambrosia.api.handler
 import pos.ambrosia.api.wallet
 import pos.ambrosia.services.ActiveLightningBackend
@@ -45,6 +46,7 @@ private fun Application.installTestWalletRoutes() {
                 WalletRateService(),
                 RefundService(ActiveLightningBackend),
                 WalletAdminNotificationService(),
+                createConfiguredIncomingLightningPaymentHandler(environment),
             )
         }
     }

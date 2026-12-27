@@ -21,15 +21,31 @@ function FreelanceInvoicesHookTestComponent() {
     error: loadError,
     forbidden,
     fetchInvoiceDetail,
+    refreshInvoice,
     createFreelanceInvoice,
     previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    registerManualPayment,
+    undoManualPayment,
   } = useFreelanceInvoices({ skipForbiddenRedirect: true });
 
   useEffect(() => {
     hookHandlers.fetchInvoiceDetail = fetchInvoiceDetail;
+    hookHandlers.refreshInvoice = refreshInvoice;
     hookHandlers.createFreelanceInvoice = createFreelanceInvoice;
     hookHandlers.previewFreelanceInvoice = previewFreelanceInvoice;
-  }, [fetchInvoiceDetail, createFreelanceInvoice, previewFreelanceInvoice]);
+    hookHandlers.fetchInvoicePaymentMethods = fetchInvoicePaymentMethods;
+    hookHandlers.registerManualPayment = registerManualPayment;
+    hookHandlers.undoManualPayment = undoManualPayment;
+  }, [
+    fetchInvoiceDetail,
+    refreshInvoice,
+    createFreelanceInvoice,
+    previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    registerManualPayment,
+    undoManualPayment,
+  ]);
 
   return (
     <div>
@@ -45,7 +61,7 @@ function FreelanceInvoicesHookTestComponent() {
 
 describe("useFreelanceInvoices", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
   it("loads freelance invoices on mount", async () => {
@@ -90,6 +106,46 @@ describe("useFreelanceInvoices", () => {
     expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1", {
       skipForbiddenRedirect: true,
     });
+  });
+
+  function mockInvoiceResponses(invoiceById) {
+    httpClient.mockImplementation(async (path) => ({ ok: true, status: 200, path }));
+    parseJsonResponse.mockImplementation(async ({ path }) => (
+      path === "/freelance/invoices" ? Object.values(invoiceById) : invoiceById[path.split("/").at(-1)]
+    ));
+  }
+
+  it("refreshes the list and the open invoice without showing the loading state", async () => {
+    const invoiceById = { "invoice-1": { id: "invoice-1", invoiceNumber: "before payment" } };
+    mockInvoiceResponses(invoiceById);
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+    await act(() => hookHandlers.fetchInvoiceDetail("invoice-1"));
+
+    invoiceById["invoice-1"] = { id: "invoice-1", invoiceNumber: "after payment" };
+    let refreshPromise;
+    act(() => {
+      refreshPromise = hookHandlers.refreshInvoice("invoice-1");
+    });
+    expect(screen.getByTestId("loading")).toHaveTextContent("no");
+    await act(() => refreshPromise);
+
+    expect(screen.getByTestId("first-invoice-number")).toHaveTextContent("after payment");
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("after payment");
+  });
+
+  it("does not replace the open invoice when another one is refreshed", async () => {
+    mockInvoiceResponses({
+      "invoice-1": { id: "invoice-1", invoiceNumber: "2026-0001" },
+      "invoice-2": { id: "invoice-2", invoiceNumber: "2026-0002" },
+    });
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+    await act(() => hookHandlers.fetchInvoiceDetail("invoice-1"));
+
+    await act(() => hookHandlers.refreshInvoice("invoice-2"));
+
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("2026-0001");
   });
 
   it("creates a freelance invoice and refetches the list", async () => {
@@ -156,6 +212,70 @@ describe("useFreelanceInvoices", () => {
       skipForbiddenRedirect: true,
     });
     expect(httpClient).toHaveBeenCalledTimes(2);
+  });
+
+  it("registers and undoes a manual payment, refreshing the open invoice and the list", async () => {
+    const manualPaymentRequest = { paymentMethodId: "method-cash", transactionId: "receipt-7" };
+    httpClient.mockResolvedValue({ ok: true, status: 200 });
+    parseJsonResponse.mockResolvedValueOnce([]);
+    parseJsonResponse.mockResolvedValueOnce({ id: "invoice-1", invoiceNumber: "paid-invoice" });
+    parseJsonResponse.mockResolvedValueOnce([{ id: "invoice-1", invoiceNumber: "paid-invoice" }]);
+    parseJsonResponse.mockResolvedValueOnce({ id: "invoice-1", invoiceNumber: "unpaid-invoice" });
+    parseJsonResponse.mockResolvedValueOnce([{ id: "invoice-1", invoiceNumber: "unpaid-invoice" }]);
+
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+
+    await act(async () => {
+      await hookHandlers.registerManualPayment("invoice-1", manualPaymentRequest);
+    });
+    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/manual-payment", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(manualPaymentRequest),
+      skipForbiddenRedirect: true,
+    });
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("paid-invoice");
+    expect(screen.getByTestId("first-invoice-number")).toHaveTextContent("paid-invoice");
+
+    await act(async () => {
+      await hookHandlers.undoManualPayment("invoice-1");
+    });
+    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/manual-payment", {
+      method: "DELETE",
+      skipForbiddenRedirect: true,
+    });
+    expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("unpaid-invoice");
+    expect(screen.getByTestId("first-invoice-number")).toHaveTextContent("unpaid-invoice");
+  });
+
+  it("loads the invoice payment methods", async () => {
+    httpClient.mockResolvedValue({ ok: true, status: 200 });
+    parseJsonResponse.mockResolvedValueOnce([]);
+    parseJsonResponse.mockResolvedValueOnce([{ id: "method-cash", name: "Cash" }]);
+
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+
+    await expect(hookHandlers.fetchInvoicePaymentMethods()).resolves.toEqual([{ id: "method-cash", name: "Cash" }]);
+    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/payment-methods", { skipForbiddenRedirect: true });
+  });
+
+  it("throws parsed errors when a manual payment is rejected", async () => {
+    httpClient.mockResolvedValueOnce({ ok: true, status: 200 });
+    parseJsonResponse.mockResolvedValueOnce([]);
+    httpClient.mockResolvedValueOnce({ ok: false, status: 400 });
+    parseJsonResponse.mockResolvedValueOnce({ message: "Freelance invoice is already paid" });
+
+    render(<FreelanceInvoicesHookTestComponent />);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
+
+    await expect(hookHandlers.registerManualPayment("invoice-1", {})).rejects.toMatchObject({
+      status: 400,
+      responseMessage: "Freelance invoice is already paid",
+    });
   });
 
   it("throws parsed errors when invoice creation fails", async () => {

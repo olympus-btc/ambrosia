@@ -942,6 +942,30 @@ data class PayFreelanceInvoiceRequest(
 )
 
 @Serializable
+data class RegisterManualInvoicePaymentRequest(
+    val paymentMethodId: String,
+    val transactionId: String? = null,
+) {
+    init {
+        requireMaxLength(transactionId, MAX_TRANSACTION_ID_LENGTH, "transactionId")
+    }
+
+    companion object {
+        const val MAX_TRANSACTION_ID_LENGTH = 255
+    }
+}
+
+@Serializable
+data class FreelanceInvoicePaymentResponse(
+    val id: String,
+    val paymentMethodName: String,
+    val transactionId: String? = null,
+    val amountCents: Int,
+    val paidAt: String,
+    val canBeUndone: Boolean,
+)
+
+@Serializable
 data class FreelanceInvoicePreviewLineItemResponse(
     val projectId: String,
     val projectName: String,
@@ -998,6 +1022,7 @@ data class FreelanceInvoiceResponse(
     val paymentHash: String? = null,
     val bolt11: String? = null,
     val lightningInvoiceExpiresAt: Long? = null,
+    val payments: List<FreelanceInvoicePaymentResponse> = emptyList(),
     val createdAt: String,
     val lineItems: List<FreelanceInvoiceLineItemResponse> = emptyList(),
 )

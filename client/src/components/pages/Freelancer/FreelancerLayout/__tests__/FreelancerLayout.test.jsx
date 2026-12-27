@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 
 import { useSeedTour } from "@/hooks/tour/useSeedTour";
+import { getAdminNotificationPreferences, getAdminNotifications } from "@/services/adminNotificationsService";
 import { getSecretsLockStatus } from "@/services/secretsService";
 import * as useNavigationHook from "@hooks/useNavigation";
 import * as configurationsProvider from "@providers/configurations/configurationsProvider";
@@ -20,19 +21,36 @@ jest.mock("@/services/secretsService", () => ({
   getSecretsLockStatus: jest.fn(),
 }));
 
+jest.mock("@/services/adminNotificationsService", () => ({
+  getAdminNotificationPreferences: jest.fn(),
+  getAdminNotifications: jest.fn(),
+}));
+
+jest.mock("@/hooks/useAdminNotificationsWebsocket", () => ({
+  useAdminNotificationsWebsocket: () => ({ onNotification: () => () => {} }),
+}));
+
 const freelancerNavigation = [
   { path: "/freelancer/timesheet", label: "timesheet", icon: "calendar-clock", showInNavbar: true, showInBottomNav: true, bottomNavOrder: 1 },
   { path: "/freelancer/clients", label: "clients", icon: "contact", showInNavbar: true },
   { path: "/freelancer/wallet", label: "wallet", icon: "wallet", showInNavbar: true },
+  { path: "/freelancer/notifications", label: "notifications", icon: "bell", showInNavbar: true, requiresAdmin: true },
 ];
+
+function mockNavigation(navigation) {
+  jest.spyOn(useNavigationHook, "useNavigation").mockReturnValue({
+    availableNavigation: freelancerNavigation,
+    isAuth: true,
+    logout: jest.fn(),
+    ...navigation,
+  });
+}
 
 describe("FreelancerLayout", () => {
   beforeEach(() => {
-    jest.spyOn(useNavigationHook, "useNavigation").mockReturnValue({
-      availableNavigation: freelancerNavigation,
-      isAuth: true,
-      logout: jest.fn(),
-    });
+    mockNavigation({ isAdmin: false });
+    getAdminNotifications.mockReset().mockResolvedValue([]);
+    getAdminNotificationPreferences.mockReset().mockResolvedValue([]);
     jest.spyOn(configurationsProvider, "useConfigurations").mockReturnValue({
       config: { businessName: "Freelance Studio" },
     });
@@ -94,5 +112,30 @@ describe("FreelancerLayout", () => {
 
     await waitFor(() => expect(getSecretsLockStatus).toHaveBeenCalled());
     expect(screen.queryByLabelText("lockedBadgeLabel")).not.toBeInTheDocument();
+  });
+
+  it("shows the unread notifications count to admins", async () => {
+    mockNavigation({ isAdmin: true });
+    getAdminNotifications.mockResolvedValue([{ id: "notification-1" }, { id: "notification-2" }]);
+
+    render(
+      <FreelancerLayout>
+        <div>Timesheet Content</div>
+      </FreelancerLayout>,
+    );
+
+    const notificationsLink = within(screen.getByTestId("desktop-sidebar")).getByText("notifications").closest("a");
+    expect(await within(notificationsLink).findByText("2")).toBeInTheDocument();
+  });
+
+  it("does not load notifications for users who are not admins", async () => {
+    render(
+      <FreelancerLayout>
+        <div>Timesheet Content</div>
+      </FreelancerLayout>,
+    );
+
+    await waitFor(() => expect(getSecretsLockStatus).toHaveBeenCalled());
+    expect(getAdminNotifications).not.toHaveBeenCalled();
   });
 });

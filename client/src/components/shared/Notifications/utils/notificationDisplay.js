@@ -91,6 +91,15 @@ function getNotificationStatusLabel(notification, notificationsTranslations) {
     );
   }
 
+  if (notification?.status === "warning") {
+    return getNotificationTranslation(
+      notificationsTranslations,
+      "display.statusWarning",
+      undefined,
+      "Warning",
+    );
+  }
+
   return notification?.status || "";
 }
 
@@ -124,6 +133,8 @@ export function getAdminNotificationDisplay(notification, notificationsTranslati
       "the selected amount",
     ),
     status: statusLabel,
+    invoiceNumber: notificationMetadata.invoiceNumber ?? "",
+    clientName: notificationMetadata.clientName ?? "",
   };
   const notificationCopy = getNotificationCopy({
     notification,

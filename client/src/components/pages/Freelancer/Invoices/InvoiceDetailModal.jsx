@@ -12,26 +12,25 @@ import {
 } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { CopyButton } from "@/components/shared/CopyButton";
+import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
+import { RequirePermission } from "@/hooks/usePermission";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 import { useConfigurations } from "@providers/configurations/configurationsProvider";
 
+import { InvoiceDetailRow } from "./InvoiceDetailRow";
 import { buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
 import {
   formatInvoiceAmount,
+  formatInvoiceDateTime,
   formatInvoiceDuration,
   formatInvoicePeriod,
+  isInvoicePaid,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
-import { formatLightningInvoiceExpiresAt, isLightningInvoiceExpired } from "./lightningInvoiceExpiry";
-
-function DetailRow({ label, value }) {
-  return (
-    <div>
-      <p className="text-xs text-gray-500">{label}</p>
-      <p className="text-sm font-medium text-gray-900 break-words">{value || "-"}</p>
-    </div>
-  );
-}
+import { getLatestInvoicePayment } from "./invoicePayments";
+import { InvoicePaymentSummary } from "./InvoicePaymentSummary";
+import { isLightningInvoiceExpired } from "./lightningInvoiceExpiry";
 
 function BankPaymentDetails({ invoice }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
@@ -43,12 +42,12 @@ function BankPaymentDetails({ invoice }) {
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
       <p className="text-sm font-semibold text-green-900">{invoiceTranslations("bankDetails")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <DetailRow label={invoiceTranslations("accountHolder")} value={payoutSnapshot.accountHolder} />
-        <DetailRow label={invoiceTranslations("bankName")} value={payoutSnapshot.bankName} />
-        <DetailRow label={invoiceTranslations("accountNumber")} value={payoutSnapshot.accountNumber} />
-        <DetailRow label={invoiceTranslations("clabe")} value={payoutSnapshot.clabe} />
-        <DetailRow label={invoiceTranslations("swift")} value={payoutSnapshot.swift} />
-        <DetailRow label={invoiceTranslations("iban")} value={payoutSnapshot.iban} />
+        <InvoiceDetailRow label={invoiceTranslations("accountHolder")} value={payoutSnapshot.accountHolder} />
+        <InvoiceDetailRow label={invoiceTranslations("bankName")} value={payoutSnapshot.bankName} />
+        <InvoiceDetailRow label={invoiceTranslations("accountNumber")} value={payoutSnapshot.accountNumber} />
+        <InvoiceDetailRow label={invoiceTranslations("clabe")} value={payoutSnapshot.clabe} />
+        <InvoiceDetailRow label={invoiceTranslations("swift")} value={payoutSnapshot.swift} />
+        <InvoiceDetailRow label={invoiceTranslations("iban")} value={payoutSnapshot.iban} />
       </div>
     </div>
   );
@@ -69,7 +68,7 @@ function LightningInvoiceExpiryStatus({ invoice }) {
 
   return (
     <p className="text-xs text-gray-500">
-      {`${invoiceTranslations("lightningExpiresOn")} ${formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt)}`}
+      {`${invoiceTranslations("lightningExpiresOn")} ${formatInvoiceDateTime(invoice.lightningInvoiceExpiresAt)}`}
     </p>
   );
 }
@@ -81,18 +80,32 @@ function LightningPaymentDetails({ invoice }) {
 
   return (
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
-        <LightningInvoiceExpiryStatus invoice={invoice} />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
+          <LightningInvoiceExpiryStatus invoice={invoice} />
+        </div>
+        <CopyButton value={invoice.bolt11} label={invoiceTranslations("copyButton")} size="sm" />
       </div>
       <p className="text-xs font-mono bg-gray-100 rounded p-2 break-all">{invoice.bolt11}</p>
     </div>
   );
 }
 
-export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
+function InvoicePaymentDetails({ invoice, onUndoPayment }) {
+  if (isInvoicePaid(invoice)) {
+    return <InvoicePaymentSummary invoice={invoice} onUndoPayment={onUndoPayment} />;
+  }
+  if (invoice?.paymentMethod === "bank") return <BankPaymentDetails invoice={invoice} />;
+  if (invoice?.paymentMethod === "lightning") return <LightningPaymentDetails invoice={invoice} />;
+
+  return null;
+}
+
+export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMarkAsPaid, onUndoPayment }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const { config: businessConfig } = useConfigurations();
+  const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
   const handlePrintInvoice = () => {
     if (!invoice) return;
@@ -100,6 +113,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
     const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
       invoice,
       businessConfig,
+      paidWithMethodLabel: getPaymentMethodLabel(getLatestInvoicePayment(invoice)?.paymentMethodName),
       documentTranslations: {
         invoiceTitle: invoiceTranslations("document.invoiceTitle"),
         businessFallbackName: invoiceTranslations("document.businessFallbackName"),
@@ -117,6 +131,11 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
         bankDetails: invoiceTranslations("bankDetails"),
         lightningDetails: invoiceTranslations("lightningDetails"),
         lightningValidUntil: invoiceTranslations("lightningValidUntil"),
+        lightningCopyHint: invoiceTranslations("document.lightningCopyHint"),
+        paid: invoiceTranslations("statuses.paid"),
+        paidWith: invoiceTranslations("payment.method"),
+        paidAt: invoiceTranslations("payment.paidAt"),
+        paymentReference: invoiceTranslations("payment.reference"),
         accountHolder: invoiceTranslations("accountHolder"),
         bankName: invoiceTranslations("bankName"),
         accountNumber: invoiceTranslations("accountNumber"),
@@ -156,25 +175,25 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <DetailRow label={invoiceTranslations("number")} value={invoice?.invoiceNumber} />
-                <DetailRow label={invoiceTranslations("client")} value={invoice?.clientName} />
-                <DetailRow label={invoiceTranslations("period")} value={formatInvoicePeriod(invoice)} />
-                <DetailRow
+                <InvoiceDetailRow label={invoiceTranslations("number")} value={invoice?.invoiceNumber} />
+                <InvoiceDetailRow label={invoiceTranslations("client")} value={invoice?.clientName} />
+                <InvoiceDetailRow label={invoiceTranslations("period")} value={formatInvoicePeriod(invoice)} />
+                <InvoiceDetailRow
                   label={invoiceTranslations("status")}
                   value={invoice ? invoiceTranslations(`statuses.${invoice.status}`) : ""}
                 />
-                <DetailRow
+                <InvoiceDetailRow
                   label={invoiceTranslations("paymentMethod")}
                   value={invoice ? invoiceTranslations(`paymentMethods.${invoice.paymentMethod}`) : ""}
                 />
-                <DetailRow
+                <InvoiceDetailRow
                   label={invoiceTranslations("total")}
                   value={formatInvoiceAmount(invoice?.totalCents, invoice?.currencyAcronym)}
                 />
               </div>
 
-              <div className="rounded-lg border border-gray-200 overflow-hidden">
-                <div className="grid grid-cols-[1fr_92px_104px_104px] gap-2 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-600">
+              <div className="shrink-0 rounded-lg border border-gray-200 overflow-x-auto">
+                <div className="grid min-w-[480px] grid-cols-[1fr_92px_104px_104px] gap-2 bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-600">
                   <span>{invoiceTranslations("lineItem")}</span>
                   <span>{invoiceTranslations("duration")}</span>
                   <span>{invoiceTranslations("rate")}</span>
@@ -184,7 +203,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
                   {(invoice?.lineItems ?? []).map((lineItem) => (
                     <div
                       key={lineItem.id}
-                      className="grid grid-cols-[1fr_92px_104px_104px] gap-2 px-3 py-2 text-sm"
+                      className="grid min-w-[480px] grid-cols-[1fr_92px_104px_104px] gap-2 px-3 py-2 text-sm"
                     >
                       <span className="min-w-0 truncate">
                         {lineItem.projectName} / {lineItem.taskName}
@@ -199,16 +218,11 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
                 </div>
               </div>
 
-              {invoice?.paymentMethod === "bank" && (
-                <BankPaymentDetails invoice={invoice} />
-              )}
-              {invoice?.paymentMethod === "lightning" && (
-                <LightningPaymentDetails invoice={invoice} />
-              )}
+              <InvoicePaymentDetails invoice={invoice} onUndoPayment={onUndoPayment} />
             </>
           )}
         </ModalBody>
-        <ModalFooter className="flex justify-between">
+        <ModalFooter className="flex flex-wrap justify-start">
           <Button
             color="primary"
             className="bg-green-800"
@@ -217,10 +231,22 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
           >
             {invoiceTranslations("printInvoice")}
           </Button>
+          {invoice && !isLoading && !isInvoicePaid(invoice) && (
+            <RequirePermission allOf={["invoices_pay"]}>
+              <Button
+                variant="bordered"
+                type="button"
+                className="border border-border text-foreground hover:bg-muted transition-colors"
+                onPress={onMarkAsPaid}
+              >
+                {invoiceTranslations("markPaid.openButton")}
+              </Button>
+            </RequirePermission>
+          )}
           <Button
             variant="bordered"
             type="button"
-            className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="ml-auto px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             onPress={onClose}
           >
             {invoiceTranslations("close")}

@@ -1,8 +1,14 @@
 package pos.ambrosia.utest
 
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.db.tables.InvoicePaymentsTable
+import pos.ambrosia.db.tables.InvoicesTable
+import pos.ambrosia.db.tables.PaymentsTable
 import pos.ambrosia.models.Payment
 import pos.ambrosia.services.PaymentService
 import pos.ambrosia.utils.ExposedTestDb
@@ -322,6 +328,23 @@ class PaymentServiceTest {
             val result = service.deletePayment(paymentId)
             assertFalse(result)
         }
+    }
+
+    @Test
+    fun `deletePayment returns false if payment belongs to a freelance invoice`() {
+        val currencyId = ExposedTestDb.seedCurrency("USD")
+        val clientId = ExposedTestDb.seedFreelanceClient(currencyId = currencyId)
+        val invoiceId = ExposedTestDb.seedInvoice(clientId = clientId, currencyId = currencyId)
+        val paymentId = ExposedTestDb.seedPayment(currencyId = currencyId)
+        transaction {
+            InvoicePaymentsTable.insert { invoicePaymentRow ->
+                invoicePaymentRow[InvoicePaymentsTable.paymentId] = EntityID(UUID.fromString(paymentId), PaymentsTable)
+                invoicePaymentRow[InvoicePaymentsTable.invoiceId] = EntityID(UUID.fromString(invoiceId), InvoicesTable)
+            }
+        }
+
+        assertFalse(service.deletePayment(paymentId))
+        assertNotNull(service.getPaymentById(paymentId))
     }
 
     @Test

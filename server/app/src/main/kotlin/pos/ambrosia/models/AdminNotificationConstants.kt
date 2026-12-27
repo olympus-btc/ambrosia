@@ -15,6 +15,8 @@ object WalletAdminNotificationTypes {
     const val PAYMENT_SENT = "wallet.payment.sent"
     const val PAYMENT_FAILED = "wallet.payment.failed"
     const val PAYMENT_RECEIVED = "wallet.payment.received"
+    const val INVOICE_PAID = "wallet.invoice.paid"
+    const val INVOICE_PAID_TWICE = "wallet.invoice.paid_twice"
     const val CHANNEL_CLOSED = "wallet.channel.closed"
     const val FEE_BUMPED = "wallet.fee.bumped"
 }

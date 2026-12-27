@@ -13,6 +13,7 @@ const freelancerEs = {
     invoices: "Facturas",
     wallet: "Billetera",
     reports: "Reportes",
+    notifications: "Notificaciones",
     settings: "Configuración",
     logout: "Cerrar sesión",
     menu: "Menú",
