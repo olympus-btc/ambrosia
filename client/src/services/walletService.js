@@ -281,8 +281,15 @@ export async function getPhoenixdRemoteStatus() {
   );
 }
 
-export async function getSeed() {
-  const seedResponse = await httpClient("/wallet/seed", { skipForbiddenRedirect: true });
+export async function getSeed(walletPassword) {
+  const seedResponse = await httpClient("/wallet/seed", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ password: walletPassword }),
+    skipForbiddenRedirect: true,
+  });
   const seedResponseBody = await parseJsonResponse(seedResponse, null);
   if (!seedResponse.ok) {
     throw createWalletServiceError(seedResponseBody?.message || "Seed not available", {
