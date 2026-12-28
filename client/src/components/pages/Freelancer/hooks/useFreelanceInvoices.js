@@ -95,6 +95,60 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     return await parseJsonResponse(previewInvoiceResponse, {});
   }, []);
 
+  const fetchInvoicePaymentMethods = useCallback(async () => {
+    const paymentMethodsResponse = await httpClient("/freelance/invoices/payment-methods", {
+      skipForbiddenRedirect: true,
+    });
+
+    if (paymentMethodsResponse.ok === false) {
+      throw await buildParsedHttpError(paymentMethodsResponse, "Error loading invoice payment methods");
+    }
+
+    return toArray(await parseJsonResponse(paymentMethodsResponse, []));
+  }, []);
+
+  const registerManualPayment = useCallback(
+    async (invoiceId, manualPaymentRequest) => {
+      const manualPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(manualPaymentRequest),
+        skipForbiddenRedirect: true,
+      });
+
+      if (manualPaymentResponse.ok === false) {
+        throw await buildParsedHttpError(manualPaymentResponse, "Error registering manual invoice payment");
+      }
+
+      const paidInvoiceData = await parseJsonResponse(manualPaymentResponse, null);
+      setSelectedInvoice(paidInvoiceData);
+      await fetchInvoices();
+      return paidInvoiceData;
+    },
+    [fetchInvoices],
+  );
+
+  const undoManualPayment = useCallback(
+    async (invoiceId) => {
+      const undoPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
+        method: "DELETE",
+        skipForbiddenRedirect: true,
+      });
+
+      if (undoPaymentResponse.ok === false) {
+        throw await buildParsedHttpError(undoPaymentResponse, "Error undoing manual invoice payment");
+      }
+
+      const unpaidInvoiceData = await parseJsonResponse(undoPaymentResponse, null);
+      setSelectedInvoice(unpaidInvoiceData);
+      await fetchInvoices();
+      return unpaidInvoiceData;
+    },
+    [fetchInvoices],
+  );
+
   useEffect(() => {
     fetchInvoices();
   }, [fetchInvoices]);
@@ -110,6 +164,9 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     fetchInvoiceDetail,
     createFreelanceInvoice,
     previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    registerManualPayment,
+    undoManualPayment,
     clearSelectedInvoice: () => setSelectedInvoice(null),
   };
 }

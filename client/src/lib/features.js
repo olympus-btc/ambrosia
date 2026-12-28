@@ -54,6 +54,7 @@ export const features = {
       { path: "/freelancer/invoices", requiresAuth: true, requiresAdmin: false, types: FREELANCE_TYPES, permissions: ["invoices_read"] },
       { path: "/freelancer/wallet", requiresAuth: true, requiresAdmin: false, types: FREELANCE_TYPES, permissions: ["wallet_read"] },
       { path: "/freelancer/reports", requiresAuth: true, requiresAdmin: false, types: FREELANCE_TYPES, permissions: ["freelance_reports_read"] },
+      { path: "/freelancer/notifications", requiresAuth: true, requiresAdmin: true, types: FREELANCE_TYPES },
       { path: "/freelancer/settings", requiresAuth: true, requiresAdmin: false, types: FREELANCE_TYPES, permissions: ["settings_read"] },
     ],
     navItems: [
@@ -63,6 +64,7 @@ export const features = {
       { path: "/freelancer/invoices", label: "invoices", icon: "file-text", showInNavbar: true, showInBottomNav: true, bottomNavOrder: 3 },
       { path: "/freelancer/wallet", label: "wallet", icon: "wallet", showInNavbar: true },
       { path: "/freelancer/reports", label: "reports", icon: "chart-line", showInNavbar: true },
+      { path: "/freelancer/notifications", label: "notifications", icon: "bell", showInNavbar: true, requiresAdmin: true },
       { path: "/freelancer/settings", label: "settings", icon: "settings", showInNavbar: true, tourId: "nav-settings" },
     ],
   },

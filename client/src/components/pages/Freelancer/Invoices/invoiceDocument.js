@@ -2,11 +2,13 @@ import qrCodeGenerator from "qrcode-generator";
 
 import {
   formatInvoiceAmount,
+  formatInvoiceDateTime,
   formatInvoiceDuration,
   formatInvoicePeriod,
+  isInvoicePaid,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
-import { formatLightningInvoiceExpiresAt } from "./lightningInvoiceExpiry";
+import { buildLightningInvoiceCopyAreaMarkup } from "./lightningInvoiceCopyArea";
 
 export function escapeHtml(valueToEscape) {
   return String(valueToEscape ?? "")
@@ -55,6 +57,28 @@ function buildLineItemsMarkup(invoice, documentTranslations) {
   `;
 }
 
+function buildPaymentSectionMarkup(sectionTitle, sectionContentMarkup) {
+  return `
+    <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
+      <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(sectionTitle)}</h2>
+      ${sectionContentMarkup}
+    </section>
+  `;
+}
+
+function buildPaymentRowsMarkup(paymentRows) {
+  return `
+    <dl style="display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;">
+      ${paymentRows.map(([paymentLabel, paymentValue]) => `
+        <div>
+          <dt style="color:#6b7280;font-size:12px;">${escapeHtml(paymentLabel)}</dt>
+          <dd style="font-weight:700;margin:0;overflow-wrap:anywhere;">${escapeHtml(paymentValue)}</dd>
+        </div>
+      `).join("")}
+    </dl>
+  `;
+}
+
 function buildBankInstructionsMarkup(invoice, documentTranslations) {
   const payoutSnapshot = parsePayoutSnapshot(invoice?.payoutSnapshot);
   if (!payoutSnapshot) return "";
@@ -68,19 +92,7 @@ function buildBankInstructionsMarkup(invoice, documentTranslations) {
     [documentTranslations.iban, payoutSnapshot.iban],
   ].filter(([, payoutValue]) => payoutValue);
 
-  return `
-    <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
-      <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(documentTranslations.bankDetails)}</h2>
-      <dl style="display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;">
-        ${payoutRows.map(([payoutLabel, payoutValue]) => `
-          <div>
-            <dt style="color:#6b7280;font-size:12px;">${escapeHtml(payoutLabel)}</dt>
-            <dd style="font-weight:700;margin:0;overflow-wrap:anywhere;">${escapeHtml(payoutValue)}</dd>
-          </div>
-        `).join("")}
-      </dl>
-    </section>
-  `;
+  return buildPaymentSectionMarkup(documentTranslations.bankDetails, buildPaymentRowsMarkup(payoutRows));
 }
 
 function buildLightningQrCodeMarkup(lightningInvoice) {
@@ -110,25 +122,41 @@ function buildLightningQrCodeMarkup(lightningInvoice) {
 function buildLightningValidUntilMarkup(invoice, documentTranslations) {
   if (!invoice?.lightningInvoiceExpiresAt) return "";
 
-  return `<p style="color:#374151;font-size:13px;margin:0 0 10px;"><strong>${escapeHtml(documentTranslations.lightningValidUntil)}:</strong> ${escapeHtml(formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt))}</p>`;
+  return `<p style="color:#374151;font-size:13px;margin:0 0 10px;"><strong>${escapeHtml(documentTranslations.lightningValidUntil)}:</strong> ${escapeHtml(formatInvoiceDateTime(invoice.lightningInvoiceExpiresAt))}</p>`;
 }
 
 function buildLightningInstructionsMarkup(invoice, documentTranslations) {
   if (!invoice?.bolt11) return "";
 
-  return `
-    <section style="border:1px solid #bbf7d0;border-radius:8px;padding:14px;">
-      <h2 style="color:#14532d;font-size:16px;margin:0 0 10px;">${escapeHtml(documentTranslations.lightningDetails)}</h2>
+  return buildPaymentSectionMarkup(documentTranslations.lightningDetails, `
       ${buildLightningValidUntilMarkup(invoice, documentTranslations)}
       <div style="align-items:flex-start;display:flex;gap:16px;">
         ${buildLightningQrCodeMarkup(invoice.bolt11)}
-        <p style="background:#f3f4f6;border-radius:6px;box-sizing:border-box;flex:1;font-family:monospace;font-size:12px;line-height:1.5;margin:0;min-width:0;overflow-wrap:anywhere;padding:10px;white-space:normal;word-break:break-word;">${escapeHtml(invoice.bolt11)}</p>
+        <div style="flex:1;min-width:0;">
+          <div style="background:#f3f4f6;border-radius:6px;padding:10px;">
+            ${buildLightningInvoiceCopyAreaMarkup(invoice.bolt11, escapeHtml)}
+          </div>
+          <p style="color:#6b7280;font-size:12px;margin:8px 0 0;">${escapeHtml(documentTranslations.lightningCopyHint)}</p>
+        </div>
       </div>
-    </section>
-  `;
+  `);
 }
 
-function buildPaymentInstructionsMarkup(invoice, documentTranslations) {
+function buildPaidInvoiceMarkup(invoice, paidWithMethodLabel, documentTranslations) {
+  const paymentRows = [
+    [documentTranslations.paidWith, paidWithMethodLabel],
+    [documentTranslations.paidAt, formatInvoiceDateTime(invoice.payment?.paidAt)],
+    [documentTranslations.paymentReference, invoice.payment?.transactionId],
+  ].filter(([, paymentValue]) => paymentValue);
+
+  return buildPaymentSectionMarkup(documentTranslations.paid, buildPaymentRowsMarkup(paymentRows));
+}
+
+function buildPaymentInstructionsMarkup(invoice, paidWithMethodLabel, documentTranslations) {
+  if (isInvoicePaid(invoice)) {
+    return buildPaidInvoiceMarkup(invoice, paidWithMethodLabel, documentTranslations);
+  }
+
   if (invoice?.paymentMethod === "bank") {
     return buildBankInstructionsMarkup(invoice, documentTranslations);
   }
@@ -140,7 +168,7 @@ function buildPaymentInstructionsMarkup(invoice, documentTranslations) {
   return "";
 }
 
-export function buildFreelanceInvoiceHtmlDocument({ invoice, businessConfig, documentTranslations }) {
+export function buildFreelanceInvoiceHtmlDocument({ invoice, businessConfig, paidWithMethodLabel, documentTranslations }) {
   return `<!doctype html>
 <html>
   <head>
@@ -183,7 +211,7 @@ export function buildFreelanceInvoiceHtmlDocument({ invoice, businessConfig, doc
           ${escapeHtml(documentTranslations.total)}: ${escapeHtml(formatInvoiceAmount(invoice?.totalCents, invoice?.currencyAcronym))}
         </div>
       </section>
-      ${buildPaymentInstructionsMarkup(invoice, documentTranslations)}
+      ${buildPaymentInstructionsMarkup(invoice, paidWithMethodLabel, documentTranslations)}
     </main>
   </body>
 </html>`;

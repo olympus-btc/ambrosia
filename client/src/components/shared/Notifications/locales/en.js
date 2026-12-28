@@ -67,6 +67,7 @@ const notificationsEn = {
       roleWallet: "Wallet",
       statusFailed: "Failed",
       statusSuccess: "Success",
+      statusWarning: "Warning",
       walletChannelClosedDescription: "{actor} closed a wallet channel.",
       walletChannelClosedTitle: "Wallet channel closed",
       walletFeeBumpedDescription: "{actor} updated pending on-chain fees.",

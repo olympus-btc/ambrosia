@@ -91,6 +91,15 @@ function getNotificationStatusLabel(notification, notificationsTranslations) {
     );
   }
 
+  if (notification?.status === "warning") {
+    return getNotificationTranslation(
+      notificationsTranslations,
+      "display.statusWarning",
+      undefined,
+      "Warning",
+    );
+  }
+
   return notification?.status || "";
 }
 

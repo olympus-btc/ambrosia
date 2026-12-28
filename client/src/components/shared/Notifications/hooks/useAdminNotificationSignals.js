@@ -9,7 +9,6 @@ import {
   ADMIN_NOTIFICATION_PREFERENCES_CHANGED_EVENT,
   ADMIN_NOTIFICATIONS_NEW_EVENT,
   ADMIN_NOTIFICATIONS_REFRESH_UNREAD_COUNT_EVENT,
-  ADMIN_NOTIFICATIONS_ROUTE,
   getElectronAdminNotificationPayload,
   getNotificationIdSet,
 } from "@/lib/adminNotifications";
@@ -18,9 +17,9 @@ import {
   getAdminNotifications,
 } from "@/services/adminNotificationsService";
 
-import { getAdminNotificationDisplay } from "../../Notifications/utils/notificationDisplay";
-import { createNotificationsTranslator } from "../../Notifications/utils/notificationTranslations";
 import { showAdminNotificationToast } from "../adminNotificationToast";
+import { getAdminNotificationDisplay } from "../utils/notificationDisplay";
+import { createNotificationsTranslator } from "../utils/notificationTranslations";
 
 const UNREAD_NOTIFICATION_POLL_INTERVAL_MS = 10000;
 
@@ -59,6 +58,7 @@ export function useAdminNotificationSignals({
   enabled,
   locale,
   pathname,
+  notificationsRoute,
   notificationsTranslations,
 }) {
   const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
@@ -112,10 +112,10 @@ export function useAdminNotificationSignals({
   }, []);
 
   const showToastIfAllowed = useCallback((notification) => {
-    if (pathname !== ADMIN_NOTIFICATIONS_ROUTE && shouldShowNotificationToast(notification)) {
+    if (pathname !== notificationsRoute && shouldShowNotificationToast(notification)) {
       showAdminNotificationToast(notification, notificationsTranslations);
     }
-  }, [notificationsTranslations, pathname, shouldShowNotificationToast]);
+  }, [notificationsRoute, notificationsTranslations, pathname, shouldShowNotificationToast]);
 
   const refreshNotificationUnreadCount = useCallback(() => {
     fetchUnreadNotifications()

@@ -1,5 +1,4 @@
 import cartEs from "../Cart/locales/es";
-import notificationsEs from "../Notifications/locales/es";
 import ordersEs from "../Orders/locales/es";
 import productsEs from "../Products/locales/es";
 import reportsEs from "../Reports/locales/es";
@@ -46,7 +45,6 @@ const storeEs = {
   ...cartEs,
   ...ordersEs,
   ...reportsEs,
-  ...notificationsEs,
   ...settingsEs,
 };
 

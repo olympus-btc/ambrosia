@@ -22,6 +22,8 @@ import storeEn from "@/components/pages/Store/locales/en";
 import storeEs from "@/components/pages/Store/locales/es";
 import unauthorizedEn from "@/components/pages/Unauthorized/locales/en";
 import unauthorizedEs from "@/components/pages/Unauthorized/locales/es";
+import sharedNotificationsEn from "@/components/shared/Notifications/locales/en";
+import sharedNotificationsEs from "@/components/shared/Notifications/locales/es";
 import sharedSettingsEn from "@/components/shared/Settings/locales/en";
 import sharedSettingsEs from "@/components/shared/Settings/locales/es";
 import sharedWalletEn from "@/components/shared/Wallet/locales/en";
@@ -37,6 +39,7 @@ const translations = {
     freelancer: freelancerEn,
     notFound: notFoundEn,
     onboarding: onboardingEn,
+    sharedNotifications: sharedNotificationsEn,
     sharedSettings: sharedSettingsEn,
     sharedWallet: sharedWalletEn,
     store: storeEn,
@@ -48,6 +51,7 @@ const translations = {
     freelancer: freelancerEs,
     notFound: notFoundEs,
     onboarding: onboardingEs,
+    sharedNotifications: sharedNotificationsEs,
     sharedSettings: sharedSettingsEs,
     sharedWallet: sharedWalletEs,
     store: storeEs,

@@ -21,12 +21,6 @@ export function formatLightningInvoiceExpiryDays(expiryDays, { singleDayUnit, mu
   return `${expiryDays} ${expiryDays === 1 ? singleDayUnit : multipleDaysUnit}`;
 }
 
-export function formatLightningInvoiceExpiresAt(expiresAt) {
-  if (!expiresAt) return "";
-
-  return new Date(expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
 export function isLightningInvoiceExpired(invoice, currentTimestamp = Date.now()) {
   if (!invoice?.lightningInvoiceExpiresAt) return false;
   if (SETTLED_INVOICE_STATUSES.includes(invoice.status)) return false;

@@ -12,12 +12,11 @@ import { useWalletTour } from "@/hooks/tour/useWalletTour";
 import { useSecretsLockSignal } from "@/hooks/useSecretsLockSignal";
 import { ADMIN_NOTIFICATIONS_ROUTE } from "@/lib/adminNotifications";
 import { BusinessLayout } from "@components/shared/BusinessLayout";
+import { useAdminNotificationSignals } from "@components/shared/Notifications";
 import { SecretsUnlockModal } from "@components/shared/SecretsUnlockModal";
 import { useNavigation } from "@hooks/useNavigation";
 
 import { STORE_HOME_ROUTE, STORE_SETTINGS_ROUTE } from "../routes";
-
-import { useAdminNotificationSignals } from "./hooks/useAdminNotificationSignals";
 
 const WALLET_ROUTE = "/store/wallet";
 
@@ -32,6 +31,7 @@ export function StoreLayout({ children, navbarNamespace = "navbar" }) {
     enabled: isAuth && isAdmin,
     locale,
     pathname,
+    notificationsRoute: ADMIN_NOTIFICATIONS_ROUTE,
     notificationsTranslations,
   });
   const { secretsLocked } = useSecretsLockSignal({ enabled: isAuth });
