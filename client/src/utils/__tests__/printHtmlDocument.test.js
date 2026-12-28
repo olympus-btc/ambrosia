@@ -54,12 +54,46 @@ describe("printHtmlDocument", () => {
     expect(printWindow.print).not.toHaveBeenCalled();
 
     markFontsReady();
-    await printWindow.document.fonts.ready;
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
     expect(printWindow.document.title).toBe("Invoice 2026-0001");
     expect(printWindow.focus).toHaveBeenCalledTimes(1);
     expect(printWindow.print).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:invoice-document");
+  });
+
+  it("adds the document fonts to the print window before printing", async () => {
+    let loadHandler;
+    const printSteps = [];
+    const fontFile = Uint8Array.from([1, 2, 3]);
+    const printWindow = {
+      FontFace: jest.fn(function FontFace(fontFamily, fontSource) {
+        this.fontFamily = fontFamily;
+        this.fontSource = fontSource;
+        this.load = () => Promise.resolve().then(() => printSteps.push("font loaded"));
+      }),
+      document: {
+        title: "",
+        fonts: { add: jest.fn(() => printSteps.push("font added")), ready: Promise.resolve() },
+      },
+      focus: jest.fn(),
+      print: jest.fn(() => printSteps.push("printed")),
+      addEventListener: jest.fn((eventName, handler) => {
+        loadHandler = handler;
+      }),
+    };
+    window.open = jest.fn(() => printWindow);
+
+    printHtmlDocument({ htmlContent: "<p>Invoice</p>", documentFonts: [{ fontFamily: "SelectionLayer", fontFile }] });
+    loadHandler();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(printWindow.FontFace).toHaveBeenCalledWith("SelectionLayer", fontFile);
+    expect(printSteps).toEqual(["font added", "font loaded", "printed"]);
   });
 
   it("throws when the print window is blocked", () => {
