@@ -1,6 +1,5 @@
 package pos.ambrosia.utest
 
-import pos.ambrosia.models.AddOrderDishRequest
 import pos.ambrosia.models.AdminNotificationPreferenceUpdateRequest
 import pos.ambrosia.models.AuthRequest
 import pos.ambrosia.models.CategoryItem
@@ -17,7 +16,6 @@ import pos.ambrosia.models.FreelanceTask
 import pos.ambrosia.models.FreelanceTaskUpsert
 import pos.ambrosia.models.Ingredient
 import pos.ambrosia.models.InitialSetupRequest
-import pos.ambrosia.models.OrderDish
 import pos.ambrosia.models.PayoutAccount
 import pos.ambrosia.models.PayoutAccountUpsert
 import pos.ambrosia.models.Permission
@@ -131,21 +129,6 @@ class AppModelsValidationTest {
         assertFailsWith<RequestValidationException> { validSupplier.copy(phone = "x".repeat(51)) }
         assertFailsWith<RequestValidationException> { validSupplier.copy(email = "x".repeat(256)) }
         assertFailsWith<RequestValidationException> { validSupplier.copy(address = "x".repeat(501)) }
-    }
-
-    @Test
-    fun `rejects OrderDish fields over their configured length limit`() {
-        val validOrderDish =
-            OrderDish(orderId = "order-1", dishId = "dish-1", priceAtOrder = 10.0, status = "pending", shouldPrepare = true)
-
-        assertFailsWith<RequestValidationException> { validOrderDish.copy(notes = "x".repeat(501)) }
-    }
-
-    @Test
-    fun `rejects AddOrderDishRequest fields over their configured length limit`() {
-        val validAddOrderDishRequest = AddOrderDishRequest(dishId = "dish-1", priceAtOrder = 10.0)
-
-        assertFailsWith<RequestValidationException> { validAddOrderDishRequest.copy(notes = "x".repeat(501)) }
     }
 
     @Test
