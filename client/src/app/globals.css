@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "@heroui-v3/styles";
+@import "@heroui-v3/styles/css";
 @import "driver.js/dist/driver.css";
 
 /* PWA safe area insets for notched devices in standalone mode */
