@@ -273,18 +273,6 @@ data class Supplier(
 }
 
 @Serializable
-data class Order(
-    val id: String? = null,
-    val userId: String,
-    val tableId: String? = null,
-    val status: String,
-    val total: Double,
-    val discountAmount: Double = 0.0,
-    val tipAmount: Double = 0.0,
-    val createdAt: String,
-)
-
-@Serializable
 data class OrderItem(
     val productName: String,
     val quantity: Int,
@@ -326,32 +314,6 @@ data class OrderWithPaymentFilters(
     val sortBy: String? = null,
     val sortOrder: String? = null,
 )
-
-@Serializable
-data class OrderDish(
-    val id: String? = null,
-    val orderId: String,
-    val dishId: String,
-    val priceAtOrder: Double,
-    val notes: String? = null,
-    val status: String,
-    val shouldPrepare: Boolean,
-) {
-    init {
-        requireMaxLength(notes, 500, "notes")
-    }
-}
-
-@Serializable
-data class AddOrderDishRequest(
-    val dishId: String,
-    val priceAtOrder: Double,
-    val notes: String? = null,
-) {
-    init {
-        requireMaxLength(notes, 500, "notes")
-    }
-}
 
 @Serializable
 data class Payment(
