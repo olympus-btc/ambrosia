@@ -80,6 +80,7 @@ describe("shiftsService", () => {
       const result = await getOpenShiftBreakdown();
 
       expect(httpClient).toHaveBeenCalledWith("/shifts/open/breakdown", {
+        cache: "no-store",
         skipForbiddenRedirect: true,
       });
       expect(parseJsonResponse).toHaveBeenCalled();
