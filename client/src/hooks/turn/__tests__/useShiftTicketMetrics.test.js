@@ -69,9 +69,11 @@ describe("useShiftTicketMetrics", () => {
     });
   });
 
-  it("retries a successful stale breakdown after checkout and applies the updated totals", async () => {
+  it("keeps retrying stale checkout breakdowns until the updated totals arrive", async () => {
     const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, totalSales: 6, totalTickets: 6 };
     const breakdownResponses = [
+      startingBreakdown,
+      startingBreakdown,
       startingBreakdown,
       startingBreakdown,
       { ...startingBreakdown, totalSales: 7, totalTickets: 7 },
@@ -86,15 +88,21 @@ describe("useShiftTicketMetrics", () => {
       await result.current.refreshAfterCheckout();
     });
 
-    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(5);
     expect(result.current.totalBalance).toBe(7);
     expect(result.current.totalTickets).toBe(7);
     expect(result.current.metricsRefreshFailed).toBe(false);
   });
 
-  it("marks checkout metrics outdated when the follow-up breakdown is still stale", async () => {
+  it("marks checkout metrics outdated after all stale breakdown retries are exhausted", async () => {
     const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, totalSales: 6, totalTickets: 6 };
-    const breakdownResponses = [startingBreakdown, startingBreakdown, startingBreakdown];
+    const breakdownResponses = [
+      startingBreakdown,
+      startingBreakdown,
+      startingBreakdown,
+      startingBreakdown,
+      startingBreakdown,
+    ];
     getOpenShiftBreakdown.mockImplementation(() => Promise.resolve(breakdownResponses.shift()));
 
     const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
@@ -105,7 +113,7 @@ describe("useShiftTicketMetrics", () => {
       await result.current.refreshAfterCheckout();
     });
 
-    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(5);
     expect(result.current.totalBalance).toBe(6);
     expect(result.current.totalTickets).toBe(6);
     expect(result.current.metricsRefreshFailed).toBe(true);
