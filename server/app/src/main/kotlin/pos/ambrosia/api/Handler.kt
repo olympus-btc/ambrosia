@@ -14,7 +14,6 @@ import pos.ambrosia.models.Message
 import pos.ambrosia.models.WalletErrorResponse
 import pos.ambrosia.utils.AdminOnlyException
 import pos.ambrosia.utils.ClientMessageException
-import pos.ambrosia.utils.DatabaseException
 import pos.ambrosia.utils.DuplicateUserNameException
 import pos.ambrosia.utils.InvalidCredentialsException
 import pos.ambrosia.utils.InvalidTokenException
@@ -223,10 +222,6 @@ fun Application.handler() {
                 thrownException.code,
                 thrownException.source,
             )
-        }
-        exception<DatabaseException> { applicationCall, thrownException ->
-            logger.error("Database operation failed: ${thrownException.message}")
-            applicationCall.respond(HttpStatusCode.InternalServerError, Message("Database operation failed"))
         }
 
         // --- Generic and SQL Exceptions Last ---
