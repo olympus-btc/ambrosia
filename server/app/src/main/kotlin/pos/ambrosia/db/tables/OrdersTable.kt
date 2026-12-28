@@ -34,28 +34,6 @@ class OrderEntity(
     var isDeleted by OrdersTable.isDeleted
 }
 
-object OrdersDishesTable : SQLiteUUIDTable("orders_dishes") {
-    val orderId = reference("order_id", OrdersTable)
-    val dishId = reference("dish_id", DishesTable)
-    val priceAtOrder = double("price_at_order")
-    val notes = text("notes").nullable()
-    val status = varchar("status", 20).default("pending")
-    val shouldPrepare = bool("should_prepare").default(true)
-}
-
-class OrderDishEntity(
-    id: EntityID<UUID>,
-) : UUIDEntity(id) {
-    companion object : UUIDEntityClass<OrderDishEntity>(OrdersDishesTable)
-
-    var orderId by OrdersDishesTable.orderId
-    var dishId by OrdersDishesTable.dishId
-    var priceAtOrder by OrdersDishesTable.priceAtOrder
-    var notes by OrdersDishesTable.notes
-    var status by OrdersDishesTable.status
-    var shouldPrepare by OrdersDishesTable.shouldPrepare
-}
-
 object OrderProductsTable : IntIdTable("order_products") {
     val orderId = reference("order_id", OrdersTable)
     val productId = reference("product_id", ProductsTable)

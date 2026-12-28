@@ -31,15 +31,6 @@ class TicketEntity(
     var notes by TicketsTable.notes
 }
 
-object TicketsDishTable : Table("tickets_dish") {
-    val ticketId = reference("id_ticket", TicketsTable)
-    val dishId = reference("id_dish", DishesTable)
-    val quantity = integer("quantity").default(1)
-    val priceAtOrder = double("price_at_order")
-    val notes = text("notes").nullable()
-    override val primaryKey = PrimaryKey(ticketId, dishId)
-}
-
 object TicketPaymentsTable : Table("ticket_payments") {
     val paymentId = reference("payment_id", PaymentsTable)
     val ticketId = reference("ticket_id", TicketsTable)
