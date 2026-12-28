@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getOpenShiftBreakdown } from "@/services/shiftsService";
 
 const METRICS_RETRY_DELAY_MS = 300;
+const MAX_STALE_BREAKDOWN_RETRIES = 3;
 
 function shouldRetryMetricsRequest(metricsRequestError) {
   const responseStatus = metricsRequestError?.status;
@@ -43,17 +44,25 @@ export function useShiftTicketMetrics(openShiftData) {
       }
       if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
-      if ((openShiftBreakdown?.totalTickets ?? 0) < (minimumTicketCount ?? 0)) {
+      const requiredTicketCount = minimumTicketCount ?? 0;
+      let staleBreakdownRetryCount = 0;
+
+      while (
+        (openShiftBreakdown?.totalTickets ?? 0) < requiredTicketCount
+        && staleBreakdownRetryCount < MAX_STALE_BREAKDOWN_RETRIES
+      ) {
         await new Promise((resolveRetryDelay) => setTimeout(resolveRetryDelay, METRICS_RETRY_DELAY_MS));
         if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
         openShiftBreakdown = await getOpenShiftBreakdown();
         if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
-        if ((openShiftBreakdown?.totalTickets ?? 0) < minimumTicketCount) {
-          setMetricsRefreshFailed(true);
-          return;
-        }
+        staleBreakdownRetryCount += 1;
+      }
+
+      if ((openShiftBreakdown?.totalTickets ?? 0) < requiredTicketCount) {
+        setMetricsRefreshFailed(true);
+        return;
       }
 
       const updatedTotalTickets = openShiftBreakdown?.totalTickets ?? 0;
