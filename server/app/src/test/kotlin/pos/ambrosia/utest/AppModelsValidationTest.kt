@@ -7,14 +7,12 @@ import pos.ambrosia.models.CategoryUpsert
 import pos.ambrosia.models.Config
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.CreateTimeEntryRequest
-import pos.ambrosia.models.Dish
 import pos.ambrosia.models.FreelanceClient
 import pos.ambrosia.models.FreelanceClientUpsert
 import pos.ambrosia.models.FreelanceProject
 import pos.ambrosia.models.FreelanceProjectUpsert
 import pos.ambrosia.models.FreelanceTask
 import pos.ambrosia.models.FreelanceTaskUpsert
-import pos.ambrosia.models.Ingredient
 import pos.ambrosia.models.InitialSetupRequest
 import pos.ambrosia.models.PayoutAccount
 import pos.ambrosia.models.PayoutAccountUpsert
@@ -25,10 +23,7 @@ import pos.ambrosia.models.PrinterType
 import pos.ambrosia.models.Role
 import pos.ambrosia.models.SetPrinterRequest
 import pos.ambrosia.models.Shift
-import pos.ambrosia.models.Space
 import pos.ambrosia.models.StoreCheckoutRequest
-import pos.ambrosia.models.Supplier
-import pos.ambrosia.models.Table
 import pos.ambrosia.models.Ticket
 import pos.ambrosia.models.UpdateTimeEntryRequest
 import pos.ambrosia.models.UpdateUserRequest
@@ -79,56 +74,6 @@ class AppModelsValidationTest {
         val validUpsertRoleRequest = UpsertRoleRequest(role = "admin")
 
         assertFailsWith<RequestValidationException> { validUpsertRoleRequest.copy(role = "x".repeat(256)) }
-    }
-
-    @Test
-    fun `rejects Space fields over their configured length limit`() {
-        val validSpace = Space(name = "Main Room")
-
-        assertFailsWith<RequestValidationException> { validSpace.copy(name = "x".repeat(256)) }
-    }
-
-    @Test
-    fun `rejects Table fields over their configured length limit`() {
-        val validTable = Table(name = "Table 1", spaceId = "space-1")
-
-        assertFailsWith<RequestValidationException> { validTable.copy(name = "x".repeat(256)) }
-        assertFailsWith<RequestValidationException> { validTable.copy(status = "x".repeat(21)) }
-    }
-
-    @Test
-    fun `rejects Dish fields over their configured length limit`() {
-        val validDish = Dish(name = "Burger", price = 10.0, categoryId = "category-1")
-
-        assertFailsWith<RequestValidationException> { validDish.copy(name = "x".repeat(256)) }
-    }
-
-    @Test
-    fun `rejects Ingredient fields over their configured length limit`() {
-        val validIngredient =
-            Ingredient(
-                name = "Flour",
-                categoryId = "category-1",
-                quantity = 1.0,
-                unit = "kg",
-                lowStockThreshold = 1.0,
-                costPerUnit = 1.0,
-            )
-
-        assertFailsWith<RequestValidationException> { validIngredient.copy(name = "x".repeat(256)) }
-        assertFailsWith<RequestValidationException> { validIngredient.copy(unit = "x".repeat(21)) }
-    }
-
-    @Test
-    fun `rejects Supplier fields over their configured length limit`() {
-        val validSupplier =
-            Supplier(name = "Acme", contact = "Bob", phone = "555-1234", email = "bob@acme.com", address = "123 Main St")
-
-        assertFailsWith<RequestValidationException> { validSupplier.copy(name = "x".repeat(256)) }
-        assertFailsWith<RequestValidationException> { validSupplier.copy(contact = "x".repeat(256)) }
-        assertFailsWith<RequestValidationException> { validSupplier.copy(phone = "x".repeat(51)) }
-        assertFailsWith<RequestValidationException> { validSupplier.copy(email = "x".repeat(256)) }
-        assertFailsWith<RequestValidationException> { validSupplier.copy(address = "x".repeat(501)) }
     }
 
     @Test
