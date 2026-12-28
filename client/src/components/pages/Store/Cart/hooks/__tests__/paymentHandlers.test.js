@@ -869,6 +869,33 @@ describe("paymentHandlers", () => {
     expect(notifySuccess).toHaveBeenCalledWith("success.cashPaid");
   });
 
+  it("uses the checkout-aware metrics refresh after a cash checkout", async () => {
+    const refreshShiftTicketsAfterCheckout = jest.fn();
+    processCheckout.mockResolvedValueOnce({ orderId: "order-4", ticketId: "ticket-4", paymentId: "pay-4" });
+
+    const handleCashComplete = buildHandleCashComplete({
+      getConfig: () => ({
+        cartItems: [{ id: 1 }],
+        paymentAmounts: { amountFiat: 1, total: 100, discountAmount: 0, tipAmount: 0 },
+        selectedPaymentMethod: "cash",
+        paymentMethodName: "Cash",
+        currencyId: "cur-1",
+      }),
+      setConfig: jest.fn(),
+      dispatch: jest.fn(),
+      onPay: jest.fn(),
+      onResetCart: jest.fn(),
+      notifyError: jest.fn(),
+      notifySuccess: jest.fn(),
+      refreshShiftTicketsAfterCheckout,
+      user: { userId: "u1" },
+    });
+
+    await handleCashComplete({ cashReceived: 10, change: 2 });
+
+    expect(refreshShiftTicketsAfterCheckout).toHaveBeenCalledTimes(1);
+  });
+
   it("logs a rejected receipt print without failing the payment", async () => {
     const printCustomerReceipt = jest.fn(() => Promise.reject(new Error("printer offline")));
     const notifyError = jest.fn();

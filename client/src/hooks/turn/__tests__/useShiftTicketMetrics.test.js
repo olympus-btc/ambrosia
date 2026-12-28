@@ -69,6 +69,48 @@ describe("useShiftTicketMetrics", () => {
     });
   });
 
+  it("retries a successful stale breakdown after checkout and applies the updated totals", async () => {
+    const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, totalSales: 6, totalTickets: 6 };
+    const breakdownResponses = [
+      startingBreakdown,
+      startingBreakdown,
+      { ...startingBreakdown, totalSales: 7, totalTickets: 7 },
+    ];
+    getOpenShiftBreakdown.mockImplementation(() => Promise.resolve(breakdownResponses.shift()));
+
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.refreshAfterCheckout();
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(result.current.totalBalance).toBe(7);
+    expect(result.current.totalTickets).toBe(7);
+    expect(result.current.metricsRefreshFailed).toBe(false);
+  });
+
+  it("marks checkout metrics outdated when the follow-up breakdown is still stale", async () => {
+    const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, totalSales: 6, totalTickets: 6 };
+    const breakdownResponses = [startingBreakdown, startingBreakdown, startingBreakdown];
+    getOpenShiftBreakdown.mockImplementation(() => Promise.resolve(breakdownResponses.shift()));
+
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.refreshAfterCheckout();
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(3);
+    expect(result.current.totalBalance).toBe(6);
+    expect(result.current.totalTickets).toBe(6);
+    expect(result.current.metricsRefreshFailed).toBe(true);
+  });
+
   it("sets both loading aliases while the breakdown request is pending", async () => {
     const pendingBreakdown = createDeferredPromise();
     getOpenShiftBreakdown.mockReturnValueOnce(pendingBreakdown.promise);
