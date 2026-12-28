@@ -36,9 +36,10 @@ function startCustomerReceiptPrint(printCustomerReceipt, customerReceipt) {
   });
 }
 
-function refreshShiftMetricsInBackground(refreshShiftTickets) {
-  if (!refreshShiftTickets) return;
-  Promise.resolve().then(refreshShiftTickets).catch(() => {});
+function refreshShiftMetricsInBackground(refreshShiftTicketsAfterCheckout, refreshShiftTickets) {
+  const refreshCheckoutMetrics = refreshShiftTicketsAfterCheckout || refreshShiftTickets;
+  if (!refreshCheckoutMetrics) return;
+  Promise.resolve().then(refreshCheckoutMetrics).catch(() => {});
 }
 
 function buildInvoiceDescription(cartItems = []) {
@@ -76,6 +77,7 @@ export function buildHandlePay({
   normalizeAmounts,
   printCustomerReceipt,
   refreshShiftTickets,
+  refreshShiftTicketsAfterCheckout,
 }) {
   return async function handlePay({
     items: cartItems = [],
@@ -195,7 +197,7 @@ export function buildHandlePay({
         ticketId: storeCheckoutResult.ticketId,
         paymentMethodName: paymentMethodData?.name || "",
       });
-      refreshShiftMetricsInBackground(refreshShiftTickets);
+      refreshShiftMetricsInBackground(refreshShiftTicketsAfterCheckout, refreshShiftTickets);
 
       notifySuccess("success.paid");
       onResetCart?.();
@@ -263,6 +265,7 @@ async function runDeferredCheckout({
   user,
   printCustomerReceipt,
   refreshShiftTickets,
+  refreshShiftTicketsAfterCheckout,
   receiptDiscountAmount,
   receiptTipAmount,
   receiptPaymentMethodName,
@@ -288,7 +291,7 @@ async function runDeferredCheckout({
       invoice: receiptInvoice,
       paymentMethodName: receiptPaymentMethodName,
     });
-    refreshShiftMetricsInBackground(refreshShiftTickets);
+    refreshShiftMetricsInBackground(refreshShiftTicketsAfterCheckout, refreshShiftTickets);
 
     onPay?.(buildOnPayPayload(storeCheckoutResult));
     onResetCart?.();

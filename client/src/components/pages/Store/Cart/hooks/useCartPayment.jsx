@@ -29,7 +29,7 @@ export function useCartPayment({ onPay, onResetCart } = {}) {
   const paymentTranslations = useTranslations("cart.payment");
   const { user } = useAuth();
   const { currency, formatAmount } = useCurrency();
-  const { refreshShiftTickets } = useTurn();
+  const { refreshShiftTickets, refreshShiftTicketsAfterCheckout } = useTurn();
   const { printCustomerReceipt } = useCustomerReceipt();
   const { paymentMethods, forbidden: paymentMethodsForbidden } = usePaymentMethods();
   const { getPaymentCurrencyById, forbidden: paymentCurrencyForbidden } = usePaymentCurrency();
@@ -52,8 +52,9 @@ export function useCartPayment({ onPay, onResetCart } = {}) {
       user,
       printCustomerReceipt,
       refreshShiftTickets,
+      refreshShiftTicketsAfterCheckout,
     }),
-    [dispatch, onPay, onResetCart, notifyError, notifySuccess, user, printCustomerReceipt, refreshShiftTickets],
+    [dispatch, onPay, onResetCart, notifyError, notifySuccess, user, printCustomerReceipt, refreshShiftTickets, refreshShiftTicketsAfterCheckout],
   );
 
   const btc = useBtcPayment(handlerContext);
@@ -81,6 +82,7 @@ export function useCartPayment({ onPay, onResetCart } = {}) {
       normalizeAmounts,
       printCustomerReceipt,
       refreshShiftTickets,
+      refreshShiftTicketsAfterCheckout,
     }),
     [
       currency,
@@ -95,6 +97,7 @@ export function useCartPayment({ onPay, onResetCart } = {}) {
       user,
       printCustomerReceipt,
       refreshShiftTickets,
+      refreshShiftTicketsAfterCheckout,
       btc.setConfig,
       cash.setConfig,
       card.setConfig,

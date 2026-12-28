@@ -20,8 +20,9 @@ export function useShiftTicketMetrics(openShiftData) {
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsRefreshFailed, setMetricsRefreshFailed] = useState(false);
   const latestMetricsRequestIdRef = useRef(0);
+  const latestTotalTicketsRef = useRef(0);
 
-  const fetchShiftMetrics = useCallback(async () => {
+  const fetchShiftMetrics = useCallback(async ({ minimumTicketCount } = {}) => {
     if (!openShiftData?.shiftDate || !openShiftData?.startTime) return;
 
     const metricsRequestId = latestMetricsRequestIdRef.current + 1;
@@ -42,11 +43,26 @@ export function useShiftTicketMetrics(openShiftData) {
       }
       if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
+      if ((openShiftBreakdown?.totalTickets ?? 0) < (minimumTicketCount ?? 0)) {
+        await new Promise((resolveRetryDelay) => setTimeout(resolveRetryDelay, METRICS_RETRY_DELAY_MS));
+        if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
+
+        openShiftBreakdown = await getOpenShiftBreakdown();
+        if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
+
+        if ((openShiftBreakdown?.totalTickets ?? 0) < minimumTicketCount) {
+          setMetricsRefreshFailed(true);
+          return;
+        }
+      }
+
+      const updatedTotalTickets = openShiftBreakdown?.totalTickets ?? 0;
+      latestTotalTicketsRef.current = updatedTotalTickets;
       setTotalBalance(openShiftBreakdown?.totalSales ?? 0);
       setTotalTips(openShiftBreakdown?.totalTips ?? 0);
       setCashTotal(openShiftBreakdown?.cashSales ?? 0);
       setRefundedCashTotal(openShiftBreakdown?.cashRefunds ?? 0);
-      setTotalTickets(openShiftBreakdown?.totalTickets ?? 0);
+      setTotalTickets(updatedTotalTickets);
       setByPaymentMethod(openShiftBreakdown?.byPaymentMethod ?? []);
     } catch {
       if (metricsRequestId === latestMetricsRequestIdRef.current) {
@@ -59,6 +75,11 @@ export function useShiftTicketMetrics(openShiftData) {
     }
   }, [openShiftData?.shiftDate, openShiftData?.startTime]);
 
+  const refreshAfterCheckout = useCallback(
+    () => fetchShiftMetrics({ minimumTicketCount: latestTotalTicketsRef.current + 1 }),
+    [fetchShiftMetrics],
+  );
+
   useEffect(() => {
     fetchShiftMetrics();
   }, [fetchShiftMetrics]);
@@ -69,6 +90,7 @@ export function useShiftTicketMetrics(openShiftData) {
     setTotalTips(0);
     setCashTotal(0);
     setRefundedCashTotal(0);
+    latestTotalTicketsRef.current = 0;
     setTotalTickets(0);
     setByPaymentMethod([]);
     setMetricsLoading(false);
@@ -86,6 +108,7 @@ export function useShiftTicketMetrics(openShiftData) {
     ticketsLoading: metricsLoading,
     breakdownLoading: metricsLoading,
     refresh: fetchShiftMetrics,
+    refreshAfterCheckout,
     reset,
   };
 }
