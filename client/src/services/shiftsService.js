@@ -13,6 +13,7 @@ export async function getTurnOpen() {
 
 export async function getOpenShiftBreakdown() {
   const openShiftBreakdownResponse = await httpClient("/shifts/open/breakdown", {
+    cache: "no-store",
     skipForbiddenRedirect: true,
   });
   if (openShiftBreakdownResponse.status === 204) return null;
