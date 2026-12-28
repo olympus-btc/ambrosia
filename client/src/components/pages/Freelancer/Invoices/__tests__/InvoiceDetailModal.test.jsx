@@ -4,6 +4,7 @@ import { copyToClipboard } from "@/components/shared/Wallet/utils/copyToClipboar
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 
 import { InvoiceDetailModal } from "../InvoiceDetailModal";
+import { LIGHTNING_INVOICE_SELECTION_FONT_FAMILY } from "../lightningInvoiceSelectionFont";
 
 jest.mock("@/utils/printHtmlDocument", () => ({
   printHtmlDocument: jest.fn(),
@@ -93,6 +94,28 @@ describe("InvoiceDetailModal", () => {
     }));
     expect(printHtmlDocument).toHaveBeenCalledWith(expect.objectContaining({
       htmlContent: expect.stringContaining("Development"),
+    }));
+  });
+
+  it("prints the Lightning invoice with the font that makes it selectable in the PDF", () => {
+    const canvasContext = { scale: jest.fn(), fillText: jest.fn() };
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvasContext);
+    jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,invoice");
+
+    render(
+      <InvoiceDetailModal
+        invoice={lightningInvoice}
+        isLoading={false}
+        isOpen
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "printInvoice" }));
+
+    expect(printHtmlDocument).toHaveBeenCalledWith(expect.objectContaining({
+      htmlContent: expect.stringContaining(LIGHTNING_INVOICE_SELECTION_FONT_FAMILY),
+      documentFonts: [{ fontFamily: LIGHTNING_INVOICE_SELECTION_FONT_FAMILY, fontFile: expect.any(Uint8Array) }],
     }));
   });
 

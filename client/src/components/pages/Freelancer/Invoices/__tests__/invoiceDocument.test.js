@@ -1,4 +1,4 @@
-import { buildFreelanceInvoiceHtmlDocument } from "../invoiceDocument";
+import { buildFreelanceInvoiceDocumentFonts, buildFreelanceInvoiceHtmlDocument } from "../invoiceDocument";
 import {
   LIGHTNING_INVOICE_SELECTION_FONT_FAMILY,
   calculateLightningInvoiceSelectionFontMetrics,
@@ -145,27 +145,23 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
   });
 
   function buildLightningCopyArea(lightningInvoice) {
-    const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({
-      businessConfig,
-      documentTranslations,
-      invoice: {
-        invoiceNumber: "2026-0006",
-        paymentMethod: "lightning",
-        bolt11: lightningInvoice,
-        lineItems: [],
-      },
-    });
+    const invoice = {
+      invoiceNumber: "2026-0006",
+      paymentMethod: "lightning",
+      bolt11: lightningInvoice,
+      lineItems: [],
+    };
+    const invoiceHtmlDocument = buildFreelanceInvoiceHtmlDocument({ businessConfig, documentTranslations, invoice });
+    const [{ fontFamily, fontFile }] = buildFreelanceInvoiceDocumentFonts(invoice);
     const parsedInvoiceDocument = new DOMParser().parseFromString(invoiceHtmlDocument, "text/html");
     const selectableText = parsedInvoiceDocument.querySelector(selectableLightningInvoiceSelector);
     const visibleInvoiceImage = parsedInvoiceDocument.querySelector('img[src="data:image/png;base64,invoice"]');
-    const encodedFont = invoiceHtmlDocument.match(/data:font\/ttf;base64,([^)]+)\)/)[1];
-    const fontFile = Uint8Array.from(atob(encodedFont), (character) => character.charCodeAt(0));
     const fontTableTags = Array.from(
       { length: (fontFile[4] << 8) | fontFile[5] },
       (_, tableIndex) => String.fromCharCode(...fontFile.slice(12 + tableIndex * 16, 16 + tableIndex * 16)),
     );
 
-    return { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea: selectableText.parentElement, fontTableTags };
+    return { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea: selectableText.parentElement, fontFamily, fontTableTags };
   }
 
   function useBrowserBrands(brands) {
@@ -178,9 +174,10 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
 
   it("lays the selectable Lightning invoice over the visible one in a font sized for this invoice", () => {
     const lightningInvoice = `lnbc1${"q".repeat(340)}x7h`;
-    const { invoiceHtmlDocument, selectableText, visibleInvoiceImage, copyArea } = buildLightningCopyArea(lightningInvoice);
+    const { fontFamily, selectableText, visibleInvoiceImage, copyArea } = buildLightningCopyArea(lightningInvoice);
 
-    expect(invoiceHtmlDocument).toMatch(new RegExp(`@font-face\\{font-family:"${LIGHTNING_INVOICE_SELECTION_FONT_FAMILY}";src:url\\(data:font/ttf;base64,`));
+    expect(fontFamily).toBe(LIGHTNING_INVOICE_SELECTION_FONT_FAMILY);
+    expect(selectableText.style.fontFamily).toBe(fontFamily);
     expect(selectableText.textContent).toBe(lightningInvoice);
     expect(selectableText.style.lineHeight).toBe(copyArea.style.height);
     expect(selectableText.style.paddingLeft).toBe(visibleInvoiceImage.style.marginLeft);
@@ -199,6 +196,20 @@ describe("buildFreelanceInvoiceHtmlDocument", () => {
       expect(copyAreaElement.style.transform).toBe("");
       expect(copyAreaElement.style.opacity).toBe("");
     });
+  });
+
+  it("keeps the selection font out of the HTML because the content security policy blocks inline styles and data fonts", () => {
+    const { invoiceHtmlDocument } = buildLightningCopyArea("lnbc1invoice");
+
+    expect(invoiceHtmlDocument).not.toContain("<style");
+    expect(invoiceHtmlDocument).not.toContain("@font-face");
+    expect(invoiceHtmlDocument).not.toContain("data:font");
+  });
+
+  it("needs no document fonts when the invoice has no Lightning invoice to copy", () => {
+    expect(buildFreelanceInvoiceDocumentFonts({ paymentMethod: "bank", bolt11: "lnbc1invoice" })).toEqual([]);
+    expect(buildFreelanceInvoiceDocumentFonts({ paymentMethod: "lightning" })).toEqual([]);
+    expect(buildFreelanceInvoiceDocumentFonts(undefined)).toEqual([]);
   });
 
   it("widens the first and last selectable characters when a Chromium-based browser prints the PDF", () => {

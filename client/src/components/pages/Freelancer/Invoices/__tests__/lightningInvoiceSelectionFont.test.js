@@ -1,7 +1,6 @@
 import {
   buildLightningInvoiceSelectionFont,
   calculateLightningInvoiceSelectionFontMetrics,
-  encodeFontAsBase64,
 } from "../lightningInvoiceSelectionFont";
 
 const visibleInvoiceWidth = 380;
@@ -130,13 +129,5 @@ describe("buildLightningInvoiceSelectionFont without widened edges", () => {
 
     expect(Object.keys(fontTables)).not.toContain("GSUB");
     expect(glyphIdForCharacter(fontTables.cmap, "l")).toBeGreaterThan(0);
-  });
-});
-
-describe("encodeFontAsBase64", () => {
-  it("encodes every font byte", () => {
-    const fontFile = Uint8Array.from([0, 1, 127, 128, 255]);
-
-    expect([...atob(encodeFontAsBase64(fontFile))].map((character) => character.charCodeAt(0))).toEqual([0, 1, 127, 128, 255]);
   });
 });
