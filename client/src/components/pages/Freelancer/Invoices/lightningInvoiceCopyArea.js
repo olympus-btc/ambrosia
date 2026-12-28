@@ -2,7 +2,6 @@ import {
   LIGHTNING_INVOICE_SELECTION_FONT_FAMILY,
   buildLightningInvoiceSelectionFont,
   calculateLightningInvoiceSelectionFontMetrics,
-  encodeFontAsBase64,
 } from "./lightningInvoiceSelectionFont";
 
 const CHARACTERS_PER_LINE = 52;
@@ -45,13 +44,12 @@ function drawLightningInvoiceImage(lightningInvoiceLines, imageWidth, imageHeigh
   return canvas.toDataURL("image/png");
 }
 
-export function buildLightningInvoiceCopyAreaMarkup(lightningInvoice, escapeHtml) {
+function measureCopyArea(lightningInvoice) {
   const lightningInvoiceLines = splitIntoLines(lightningInvoice);
   const imageWidth = Math.ceil(CHARACTERS_PER_LINE * VISIBLE_CHARACTER_WIDTH);
   const imageHeight = lightningInvoiceLines.length * VISIBLE_LINE_HEIGHT;
   const areaWidth = imageWidth + COPY_AREA_PADDING * 2;
   const areaHeight = imageHeight + COPY_AREA_PADDING * 2;
-  const lightningInvoiceImage = drawLightningInvoiceImage(lightningInvoiceLines, imageWidth, imageHeight);
   const widensEdgeCharacters = isChromiumBasedBrowser();
   const selectionFontMetrics = calculateLightningInvoiceSelectionFontMetrics({
     characterCount: lightningInvoice.length,
@@ -59,12 +57,31 @@ export function buildLightningInvoiceCopyAreaMarkup(lightningInvoice, escapeHtml
     selectableHeight: areaHeight,
     edgeCharacterWidth: widensEdgeCharacters ? SELECTABLE_EDGE_CHARACTER_WIDTH : 0,
   });
-  const selectionFont = encodeFontAsBase64(
-    buildLightningInvoiceSelectionFont({ ...selectionFontMetrics, widensEdgeCharacters }),
-  );
+
+  return { lightningInvoiceLines, imageWidth, imageHeight, areaWidth, areaHeight, widensEdgeCharacters, selectionFontMetrics };
+}
+
+export function buildLightningInvoiceDocumentFont(lightningInvoice) {
+  const { selectionFontMetrics, widensEdgeCharacters } = measureCopyArea(lightningInvoice);
+
+  return {
+    fontFamily: LIGHTNING_INVOICE_SELECTION_FONT_FAMILY,
+    fontFile: buildLightningInvoiceSelectionFont({ ...selectionFontMetrics, widensEdgeCharacters }),
+  };
+}
+
+export function buildLightningInvoiceCopyAreaMarkup(lightningInvoice, escapeHtml) {
+  const {
+    lightningInvoiceLines,
+    imageWidth,
+    imageHeight,
+    areaWidth,
+    areaHeight,
+    selectionFontMetrics,
+  } = measureCopyArea(lightningInvoice);
+  const lightningInvoiceImage = drawLightningInvoiceImage(lightningInvoiceLines, imageWidth, imageHeight);
 
   return `
-    <style>@font-face{font-family:"${LIGHTNING_INVOICE_SELECTION_FONT_FAMILY}";src:url(data:font/ttf;base64,${selectionFont}) format("truetype");}</style>
     <div style="height:${areaHeight}px;max-width:${areaWidth}px;">
       <span style="color:${SELECTABLE_TEXT_COLOR};display:block;font-family:${LIGHTNING_INVOICE_SELECTION_FONT_FAMILY};font-size:${selectionFontMetrics.fontSize}px;height:${areaHeight}px;line-height:${areaHeight}px;padding-left:${COPY_AREA_PADDING}px;white-space:nowrap;">${escapeHtml(lightningInvoice)}</span>
       <img src="${lightningInvoiceImage}" alt="" style="display:block;height:${imageHeight}px;margin-left:${COPY_AREA_PADDING}px;margin-top:-${imageHeight + COPY_AREA_PADDING}px;width:${imageWidth}px;">

@@ -16,7 +16,7 @@ import { CopyButton } from "@/components/shared/CopyButton";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 import { useConfigurations } from "@providers/configurations/configurationsProvider";
 
-import { buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
+import { buildFreelanceInvoiceDocumentFonts, buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
 import {
   formatInvoiceAmount,
   formatInvoiceDuration,
@@ -133,6 +133,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
 
     printHtmlDocument({
       htmlContent: invoiceHtmlDocument,
+      documentFonts: buildFreelanceInvoiceDocumentFonts(invoice),
       title: invoice.invoiceNumber || invoiceTranslations("document.invoiceTitle"),
     });
   };

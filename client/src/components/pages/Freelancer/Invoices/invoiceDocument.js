@@ -6,7 +6,7 @@ import {
   formatInvoicePeriod,
   parsePayoutSnapshot,
 } from "./invoiceFormatters";
-import { buildLightningInvoiceCopyAreaMarkup } from "./lightningInvoiceCopyArea";
+import { buildLightningInvoiceCopyAreaMarkup, buildLightningInvoiceDocumentFont } from "./lightningInvoiceCopyArea";
 import { formatLightningInvoiceExpiresAt } from "./lightningInvoiceExpiry";
 
 export function escapeHtml(valueToEscape) {
@@ -144,6 +144,12 @@ function buildPaymentInstructionsMarkup(invoice, documentTranslations) {
   }
 
   return "";
+}
+
+export function buildFreelanceInvoiceDocumentFonts(invoice) {
+  if (invoice?.paymentMethod !== "lightning" || !invoice.bolt11) return [];
+
+  return [buildLightningInvoiceDocumentFont(invoice.bolt11)];
 }
 
 export function buildFreelanceInvoiceHtmlDocument({ invoice, businessConfig, documentTranslations }) {

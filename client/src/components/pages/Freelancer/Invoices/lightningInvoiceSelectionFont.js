@@ -270,11 +270,3 @@ export function buildLightningInvoiceSelectionFont({
     post: [...uint32(0x00030000), ...uint32(0), ...int16(-100), ...int16(50), ...uint32(1), ...uint32(0), ...uint32(0), ...uint32(0), ...uint32(0)],
   });
 }
-
-export function encodeFontAsBase64(fontFile) {
-  let binaryString = "";
-  fontFile.forEach((byte) => {
-    binaryString += String.fromCharCode(byte);
-  });
-  return btoa(binaryString);
-}
