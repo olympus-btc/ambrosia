@@ -71,6 +71,11 @@ dependencies {
 
 configurations.runtimeClasspath {
     resolutionStrategy.activateDependencyLocking()
+    resolutionStrategy.force(
+        "com.fasterxml.jackson.core:jackson-core:2.22.3",
+        "com.fasterxml.jackson.core:jackson-databind:2.22.3",
+        "com.google.guava:guava:33.7.2-jre",
+    )
 }
 
 tasks.test {
