@@ -3,10 +3,8 @@ package pos.ambrosia.utest
 import io.ktor.server.config.MapApplicationConfig
 import io.ktor.server.engine.applicationEnvironment
 import kotlinx.io.files.Path
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.junit.After
 import org.junit.Before
-import org.junit.BeforeClass
 import pos.ambrosia.services.JvmWebPushDispatchClient
 import pos.ambrosia.services.JvmWebPushSender
 import pos.ambrosia.services.NoopWebPushDispatchClient
@@ -15,15 +13,9 @@ import pos.ambrosia.services.VapidKeys
 import pos.ambrosia.services.WebPushDispatchClients
 import pos.ambrosia.services.WebPushDispatchPayload
 import pos.ambrosia.services.WebPushDispatchSubscription
+import pos.ambrosia.utils.VapidTestKeys
 import java.io.File
-import java.math.BigInteger
 import java.nio.file.Files
-import java.security.KeyPairGenerator
-import java.security.Security
-import java.security.interfaces.ECPrivateKey
-import java.security.interfaces.ECPublicKey
-import java.security.spec.ECGenParameterSpec
-import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -71,7 +63,7 @@ class JvmWebPushDispatchClientTest {
 
     @Test
     fun `factory uses noop client when VAPID config is incomplete`() {
-        val vapidKeys = generateVapidKeys()
+        val vapidKeys = VapidTestKeys.generateVapidKeys()
         val environment =
             applicationEnvironment {
                 config =
@@ -88,7 +80,7 @@ class JvmWebPushDispatchClientTest {
 
     @Test
     fun `factory uses JVM dispatcher when web push is enabled and VAPID is configured`() {
-        val vapidKeys = generateVapidKeys()
+        val vapidKeys = VapidTestKeys.generateVapidKeys()
         configFile.writeText("web-push-vapid-private-key=${vapidKeys.privateKey}\n")
         val environment =
             applicationEnvironment {
@@ -109,20 +101,20 @@ class JvmWebPushDispatchClientTest {
     fun `send returns status from JVM sender`() {
         val client = jvmClient(statusCode = 201)
 
-        val result = client.send(validSubscription(), validPayload())
+        val deliveryOutcome = client.send(validSubscription(), validPayload())
 
-        assertEquals(201, result.statusCode)
-        assertFalse(result.shouldRevokeSubscription)
+        assertEquals(201, deliveryOutcome.statusCode)
+        assertFalse(deliveryOutcome.shouldRevokeSubscription)
     }
 
     @Test
     fun `send marks expired subscriptions for revocation`() {
         val client = jvmClient(statusCode = 410)
 
-        val result = client.send(validSubscription(), validPayload())
+        val deliveryOutcome = client.send(validSubscription(), validPayload())
 
-        assertEquals(410, result.statusCode)
-        assertTrue(result.shouldRevokeSubscription)
+        assertEquals(410, deliveryOutcome.statusCode)
+        assertTrue(deliveryOutcome.shouldRevokeSubscription)
     }
 
     @Test
@@ -136,10 +128,10 @@ class JvmWebPushDispatchClientTest {
                     },
             )
 
-        val result = client.send(validSubscription(), validPayload())
+        val deliveryOutcome = client.send(validSubscription(), validPayload())
 
-        assertEquals(null, result.statusCode)
-        assertFalse(result.shouldRevokeSubscription)
+        assertEquals(null, deliveryOutcome.statusCode)
+        assertFalse(deliveryOutcome.shouldRevokeSubscription)
     }
 
     private fun jvmClient(statusCode: Int): JvmWebPushDispatchClient =
@@ -164,66 +156,19 @@ class JvmWebPushDispatchClientTest {
             body = "Ada sent a wallet payment",
         )
 
-    private fun validSubscription(): WebPushDispatchSubscription =
-        WebPushDispatchSubscription(
+    private fun validSubscription(): WebPushDispatchSubscription {
+        val authSecret = VapidTestKeys.base64Url(ByteArray(16) { it.toByte() })
+        return WebPushDispatchSubscription(
             endpoint = "https://updates.push.example.test/subscription-id",
-            p256dh = generateP256PublicKey(),
-            auth = base64Url(ByteArray(16) { it.toByte() }),
+            p256dh = VapidTestKeys.generateP256PublicKey(),
+            auth = authSecret,
         )
+    }
 
     private fun testVapidKeys(): VapidKeys =
         VapidKeys(
-            publicKey = generateP256PublicKey(),
-            privateKey = base64Url(ByteArray(32) { (it + 1).toByte() }),
+            publicKey = VapidTestKeys.generateP256PublicKey(),
+            privateKey = VapidTestKeys.base64Url(ByteArray(32) { (it + 1).toByte() }),
             subject = "mailto:test@ambrosia.local",
         )
-
-    private fun generateVapidKeys(): VapidKeys {
-        val keyPairGenerator = KeyPairGenerator.getInstance("EC")
-        keyPairGenerator.initialize(ECGenParameterSpec("secp256r1"))
-        val keyPair = keyPairGenerator.generateKeyPair()
-        val publicKey = keyPair.public as ECPublicKey
-        val privateKey = keyPair.private as ECPrivateKey
-        return VapidKeys(
-            publicKey = encodePublicKey(publicKey),
-            privateKey = base64Url(privateKey.s.fixedBytes()),
-            subject = "mailto:test@ambrosia.local",
-        )
-    }
-
-    private fun generateP256PublicKey(): String {
-        val keyPairGenerator = KeyPairGenerator.getInstance("EC")
-        keyPairGenerator.initialize(ECGenParameterSpec("secp256r1"))
-        val publicKey = keyPairGenerator.generateKeyPair().public as ECPublicKey
-        return encodePublicKey(publicKey)
-    }
-
-    private fun encodePublicKey(publicKey: ECPublicKey): String =
-        base64Url(byteArrayOf(UNCOMPRESSED_POINT_PREFIX) + publicKey.w.affineX.fixedBytes() + publicKey.w.affineY.fixedBytes())
-
-    private fun BigInteger.fixedBytes(): ByteArray {
-        val bytes = toByteArray()
-        val unsignedBytes =
-            if (bytes.size > P256_COORDINATE_BYTES) {
-                bytes.copyOfRange(bytes.size - P256_COORDINATE_BYTES, bytes.size)
-            } else {
-                bytes
-            }
-        return ByteArray(P256_COORDINATE_BYTES - unsignedBytes.size) + unsignedBytes
-    }
-
-    private fun base64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-
-    companion object {
-        private const val P256_COORDINATE_BYTES = 32
-        private const val UNCOMPRESSED_POINT_PREFIX: Byte = 0x04
-
-        @JvmStatic
-        @BeforeClass
-        fun addBouncyCastleProvider() {
-            if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-                Security.addProvider(BouncyCastleProvider())
-            }
-        }
-    }
 }
