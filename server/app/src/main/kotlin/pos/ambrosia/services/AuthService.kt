@@ -18,6 +18,29 @@ class AuthService(
 ) {
     private val fieldEncryptionKey by lazy { SecretsCipher.deriveFieldEncryptionKey(env.config.property("secret").getString()) }
 
+    private fun resolvePinVerification(
+        pinVerificationResult: SecurePinProcessor.PinVerificationResult,
+        pin: CharArray,
+        id: String,
+        persistRehash: (String) -> Unit,
+    ): Boolean {
+        when (pinVerificationResult) {
+            SecurePinProcessor.PinVerificationResult.INVALID -> {
+                pin.fill('\u0000')
+                return false
+            }
+
+            SecurePinProcessor.PinVerificationResult.VALID_LEGACY_SCHEME_NEEDS_REHASH -> {
+                persistRehash(SecurePinProcessor.byteArrayToBase64(SecurePinProcessor.hashPinForStorage(pin, id, env)))
+            }
+
+            SecurePinProcessor.PinVerificationResult.VALID_CURRENT_SCHEME -> {
+                pin.fill('\u0000')
+            }
+        }
+        return true
+    }
+
     fun authenticateUser(
         name: String,
         pin: CharArray,
@@ -29,16 +52,16 @@ class AuthService(
                     .firstOrNull() ?: return@transaction null
 
             val userId = user.id.value.toString()
-            val isValidPin =
+            val pinVerificationResult =
                 SecurePinProcessor.verifyPin(
                     pin,
                     userId,
                     SecurePinProcessor.base64ToByteArray(user.pin),
                     env,
                 )
-            pin.fill('\u0000')
 
-            if (!isValidPin) return@transaction null
+            val isPinValid = resolvePinVerification(pinVerificationResult, pin, userId) { user.pin = it }
+            if (!isPinValid) return@transaction null
 
             val role =
                 user.roleId
@@ -70,15 +93,15 @@ class AuthService(
 
             val storedHash = SecurePinProcessor.base64ToByteArray(user.pin)
 
-            val isValidPin =
+            val pinVerificationResult =
                 SecurePinProcessor.verifyPin(
                     pin,
                     userId,
                     storedHash,
                     env,
                 )
-            pin.fill('\u0000')
-            isValidPin
+
+            resolvePinVerification(pinVerificationResult, pin, userId) { user.pin = it }
         }
 
     fun authenticateByRole(
@@ -102,14 +125,15 @@ class AuthService(
                     role.password ?: return@transaction false,
                 )
 
-            val isValidRolePassword =
+            val roleId = role.id.value.toString()
+            val pinVerificationResult =
                 SecurePinProcessor.verifyPin(
                     rolePassword,
-                    role.id.value.toString(),
+                    roleId,
                     storedHash,
                     env,
                 )
-            rolePassword.fill('\u0000')
-            isValidRolePassword
+
+            resolvePinVerification(pinVerificationResult, rolePassword, roleId) { role.password = it }
         }
 }

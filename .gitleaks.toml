@@ -1,8 +1,13 @@
 # gitleaks configuration for Ambrosia.
-# Extends the upstream default ruleset; only adds path allowlists.
+# Extends the upstream default ruleset; only adds allowlists.
 #
 # Rule of thumb for adding an entry here: allowlist a *path* only when the
 # credential-shaped string is a deterministic test vector or a build artifact.
+# Allowlist by *content* (a `regexes` entry, not `paths`) only when the matched
+# string is a deliberately public, non-secret value in production code (e.g. an
+# HKDF domain-separation label) that a generic-secret heuristic mismatches
+# purely because of the constant's name — the surrounding file stays fully
+# scanned either way.
 # Never allowlist a real secret — rotate it and remove it from history instead.
 
 [extend]
@@ -45,4 +50,16 @@ credentials.
 paths = [
   '''electron/services/__tests__/ServerSecretStore\.test\.js''',
   '''electron/services/__tests__/PhoenixdCredentialsStore\.test\.js''',
+]
+
+[[allowlists]]
+description = """
+HKDF domain-separation labels in SecretsCipher (RFC 5869's "info"
+parameter). Deliberately public, versioned strings that distinguish one
+derived subkey's purpose from another — HKDF's security depends only on
+the application secret being secret, never on these labels. Flagged by
+the generic-api-key rule purely because the constant names contain "KEY".
+"""
+regexes = [
+  '''^ambrosia-[a-z-]+-v\d+$''',
 ]

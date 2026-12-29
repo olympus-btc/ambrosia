@@ -215,6 +215,7 @@ internal fun requestBodyLimitFor(requestPath: String): Long =
 
 fun Application.configureAuthentication() {
     val applicationConfig = environment.config
+    val derivedJwtSigningKey = SecretsCipher.deriveJwtSigningKey(applicationConfig.property("secret").getString())
 
     install(Authentication) {
         jwt("auth-jwt") {
@@ -232,7 +233,7 @@ fun Application.configureAuthentication() {
             }
             verifier(
                 JWT
-                    .require(Algorithm.HMAC256(applicationConfig.property("secret").getString()))
+                    .require(Algorithm.HMAC256(derivedJwtSigningKey))
                     .withIssuer(applicationConfig.property("jwt.issuer").getString())
                     .withAudience(applicationConfig.property("jwt.audience").getString())
                     .withClaim("realm", "Ambrosia-Server")
@@ -263,7 +264,7 @@ fun Application.configureAuthentication() {
             }
             verifier(
                 JWT
-                    .require(Algorithm.HMAC256(applicationConfig.property("secret").getString()))
+                    .require(Algorithm.HMAC256(derivedJwtSigningKey))
                     .withIssuer(applicationConfig.property("jwt.issuer").getString())
                     .withAudience(applicationConfig.property("jwt.audience").getString())
                     .withClaim("realm", "Ambrosia-Server")

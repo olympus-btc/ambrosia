@@ -16,6 +16,7 @@ import pos.ambrosia.services.SecretsStore
 import pos.ambrosia.services.TokenService
 import pos.ambrosia.utils.ExposedTestDb
 import pos.ambrosia.utils.PendingImportAlreadyStagedException
+import pos.ambrosia.utils.SecretsCipher
 import pos.ambrosia.utils.confirmationTokenConfig
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -1382,7 +1383,7 @@ class BackupServiceTest {
             .withClaim("scope", "backup_confirmation")
             .withClaim("operationId", operationId)
             .withExpiresAt(Date(System.currentTimeMillis() - 1000))
-            .sign(Algorithm.HMAC256(secret))
+            .sign(Algorithm.HMAC256(SecretsCipher.deriveJwtSigningKey(secret)))
 
     private fun confirmPendingImport(
         backupService: BackupService,

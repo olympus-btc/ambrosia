@@ -90,6 +90,8 @@ import pos.ambrosia.db.tables.VariantOptionValuesTable
 import pos.ambrosia.db.tables.WalletInvoiceRatesTable
 import java.io.File
 import java.util.UUID
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 object ExposedTestDb {
     fun connect(): File {
@@ -278,6 +280,28 @@ object ExposedTestDb {
                 .new(generatedId) {
                     this.name = name
                     this.pin = SecurePinProcessor.byteArrayToBase64(hashedPin)
+                    this.roleId = roleId?.let { EntityID(UUID.fromString(it), RolesTable) }
+                }.id.value
+                .toString()
+        }
+
+    fun seedUserWithLegacySchemePin(
+        name: String,
+        pin: String,
+        env: ApplicationEnvironment,
+        roleId: String? = null,
+    ): String =
+        transaction {
+            val generatedId = UUID.randomUUID()
+            val applicationSecret = env.config.property("secret").getString()
+            val combinedSalt = applicationSecret.toByteArray(Charsets.UTF_8).plus(generatedId.toString().toByteArray(Charsets.UTF_8))
+            val keyDerivationSpec = PBEKeySpec(pin.toCharArray(), combinedSalt, 10000, 256)
+            val secretKeyFactory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val legacySchemeHash = secretKeyFactory.generateSecret(keyDerivationSpec).encoded
+            UserEntity
+                .new(generatedId) {
+                    this.name = name
+                    this.pin = SecurePinProcessor.byteArrayToBase64(legacySchemeHash)
                     this.roleId = roleId?.let { EntityID(UUID.fromString(it), RolesTable) }
                 }.id.value
                 .toString()

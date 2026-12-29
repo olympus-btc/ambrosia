@@ -19,7 +19,7 @@ import { printHtmlDocument } from "@/utils/printHtmlDocument";
 import { useConfigurations } from "@providers/configurations/configurationsProvider";
 
 import { InvoiceDetailRow } from "./InvoiceDetailRow";
-import { buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
+import { buildFreelanceInvoiceDocumentFonts, buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
 import {
   formatInvoiceAmount,
   formatInvoiceDateTime,
@@ -146,6 +146,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
 
     printHtmlDocument({
       htmlContent: invoiceHtmlDocument,
+      documentFonts: buildFreelanceInvoiceDocumentFonts(invoice),
       title: invoice.invoiceNumber || invoiceTranslations("document.invoiceTitle"),
     });
   };

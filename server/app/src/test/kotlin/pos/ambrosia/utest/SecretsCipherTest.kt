@@ -5,8 +5,10 @@ import pos.ambrosia.utils.SecretsCipher
 import java.security.SecureRandom
 import javax.crypto.BadPaddingException
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -121,5 +123,47 @@ class SecretsCipherTest {
         val secretKey = SecretsCipher.deriveKey("correct-unlock-password".toCharArray(), randomSalt())
 
         assertEquals(null, SecretsCipher.decryptOrNull(null, secretKey))
+    }
+
+    @Test
+    fun `deriveJwtSigningKey returns the same key for the same application secret`() {
+        val firstKey = SecretsCipher.deriveJwtSigningKey("jwt-signing-shared-secret")
+        val secondKey = SecretsCipher.deriveJwtSigningKey("jwt-signing-shared-secret")
+
+        assertContentEquals(firstKey, secondKey)
+    }
+
+    @Test
+    fun `deriveJwtSigningKey returns a different key for a different application secret`() {
+        val firstKey = SecretsCipher.deriveJwtSigningKey("jwt-signing-secret-one")
+        val secondKey = SecretsCipher.deriveJwtSigningKey("jwt-signing-secret-two")
+
+        assertFalse(firstKey.contentEquals(secondKey))
+    }
+
+    @Test
+    fun `derivePinPepperKey returns the same key for the same application secret`() {
+        val firstKey = SecretsCipher.derivePinPepperKey("pin-hashing-shared-secret")
+        val secondKey = SecretsCipher.derivePinPepperKey("pin-hashing-shared-secret")
+
+        assertContentEquals(firstKey, secondKey)
+    }
+
+    @Test
+    fun `derivePinPepperKey returns a different key for a different application secret`() {
+        val firstKey = SecretsCipher.derivePinPepperKey("pin-hashing-secret-one")
+        val secondKey = SecretsCipher.derivePinPepperKey("pin-hashing-secret-two")
+
+        assertFalse(firstKey.contentEquals(secondKey))
+    }
+
+    @Test
+    fun `deriveJwtSigningKey and derivePinPepperKey return different keys for the same application secret`() {
+        val sharedApplicationSecret = "domain-separation-shared-secret"
+
+        val jwtSigningKey = SecretsCipher.deriveJwtSigningKey(sharedApplicationSecret)
+        val pinPepperKey = SecretsCipher.derivePinPepperKey(sharedApplicationSecret)
+
+        assertFalse(jwtSigningKey.contentEquals(pinPepperKey))
     }
 }

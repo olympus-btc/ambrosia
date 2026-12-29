@@ -121,23 +121,24 @@ describe("ShiftWidget", () => {
 
     it("shows shift date and time", async () => {
       await renderExpanded();
-      expect(screen.getByText(/2026-03-04/)).toBeInTheDocument();
+      await screen.findByText(/2026-03-04/);
       expect(screen.getByText(/09:00:00/)).toBeInTheDocument();
     });
 
     it("calls formatAmount with totalBalance in cents", async () => {
       await renderExpanded({ totalBalance: 250 });
+      await screen.findByText(/shiftOpenedAt/);
       expect(mockFormatAmount).toHaveBeenCalledWith(25000);
     });
 
     it("shows totalTickets count", async () => {
       await renderExpanded({ totalTickets: 7 });
-      expect(screen.getByText("7")).toBeInTheDocument();
+      await screen.findByText("7");
     });
 
     it("shows loading placeholder while tickets are loading", async () => {
       await renderExpanded({ ticketsLoading: true });
-      expect(screen.getAllByText("…")).toHaveLength(2);
+      expect(await screen.findAllByText("…")).toHaveLength(2);
     });
 
     it("collapses panel when pill is clicked again", async () => {
@@ -147,7 +148,7 @@ describe("ShiftWidget", () => {
       const pill = screen.getByRole("button", { name: /shiftActive/ });
 
       await cashier.click(pill);
-      expect(screen.getByText(/shiftOpenedAt/)).toBeInTheDocument();
+      await screen.findByText(/shiftOpenedAt/);
 
       await cashier.click(pill);
       await waitFor(() => {
@@ -157,33 +158,30 @@ describe("ShiftWidget", () => {
   });
 
   describe("closing a shift", () => {
-    it("opens CloseTurnModal when close button is pressed", async () => {
+    async function renderWithCloseModalOpen() {
       const cashier = userEvent.setup();
       setupMocks();
       render(<ShiftWidget />);
       await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      await cashier.click(await screen.findByText("closeShiftButton"));
+      return cashier;
+    }
+
+    it("opens CloseTurnModal when close button is pressed", async () => {
+      await renderWithCloseModalOpen();
       expect(screen.getByTestId("close-turn-modal")).toBeInTheDocument();
     });
 
     it("calls closeShift with finalAmount and difference from modal", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
       expect(mockCloseShift).toHaveBeenCalledWith(150, -10);
     });
 
     it("closes modal after confirming close", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
       await waitFor(() => {
         expect(screen.queryByTestId("close-turn-modal")).not.toBeInTheDocument();
@@ -191,12 +189,8 @@ describe("ShiftWidget", () => {
     });
 
     it("collapses panel after confirming close", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
       await waitFor(() => {
         expect(screen.queryByText(/shiftOpenedAt/)).not.toBeInTheDocument();
@@ -204,12 +198,8 @@ describe("ShiftWidget", () => {
     });
 
     it("shows a success toast after closing the shift", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
 
       expect(mockAddToast).toHaveBeenCalledWith(
@@ -218,13 +208,9 @@ describe("ShiftWidget", () => {
     });
 
     it("prints the Z report of the closed shift when requested", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
       mockPrintShiftReport.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close-and-print"));
 
       await waitFor(() => expect(mockPrintShiftReport).toHaveBeenCalledWith(1, mockShiftReportLabels));
@@ -232,12 +218,8 @@ describe("ShiftWidget", () => {
     });
 
     it("does not print the Z report when it was not requested", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
 
       await waitFor(() => expect(mockCloseShift).toHaveBeenCalled());
@@ -246,13 +228,9 @@ describe("ShiftWidget", () => {
 
     it("warns when the Z report cannot be printed but keeps the shift closed", async () => {
       jest.spyOn(console, "error").mockImplementation(() => {});
-      const cashier = userEvent.setup();
       mockCloseShift.mockResolvedValue(true);
       mockPrintShiftReport.mockRejectedValue(new Error("printer offline"));
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close-and-print"));
 
       await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith({ color: "warning", description: "printCorteZError" }));
@@ -262,12 +240,8 @@ describe("ShiftWidget", () => {
     });
 
     it("shows an error toast when closeShift fails", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockRejectedValue(new Error("Server error"));
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
 
       await waitFor(() => {
@@ -278,12 +252,8 @@ describe("ShiftWidget", () => {
     });
 
     it("keeps the close modal open when closeShift fails", async () => {
-      const cashier = userEvent.setup();
       mockCloseShift.mockRejectedValue(new Error("Server error"));
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("confirm-close"));
 
       await waitFor(() => {
@@ -292,13 +262,9 @@ describe("ShiftWidget", () => {
     });
 
     it("does not call closeShift twice while close is pending", async () => {
-      const cashier = userEvent.setup();
       let resolveCloseShift;
-      mockCloseShift.mockReturnValue(new Promise((resolveShiftClose) => { resolveCloseShift = resolveShiftClose; }));
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      mockCloseShift.mockReturnValue(new Promise((resolveCloseShiftPromise) => { resolveCloseShift = resolveCloseShiftPromise; }));
+      const cashier = await renderWithCloseModalOpen();
 
       await cashier.click(screen.getByText("confirm-close"));
       await cashier.click(screen.getByText("confirm-close"));
@@ -312,11 +278,7 @@ describe("ShiftWidget", () => {
     });
 
     it("dismisses modal without closing shift on cancel", async () => {
-      const cashier = userEvent.setup();
-      setupMocks();
-      render(<ShiftWidget />);
-      await cashier.click(screen.getByRole("button", { name: /shiftActive/ }));
-      await cashier.click(screen.getByText("closeShiftButton"));
+      const cashier = await renderWithCloseModalOpen();
       await cashier.click(screen.getByText("cancel-close"));
       expect(mockCloseShift).not.toHaveBeenCalled();
       expect(screen.queryByTestId("close-turn-modal")).not.toBeInTheDocument();
@@ -336,7 +298,7 @@ describe("ShiftWidget", () => {
       mockOpenCashDrawer.mockResolvedValue(undefined);
       const cashier = await renderExpandedWidget();
 
-      await cashier.click(screen.getByText("openCashDrawer"));
+      await cashier.click(await screen.findByText("openCashDrawer"));
 
       expect(mockOpenCashDrawer).toHaveBeenCalledTimes(1);
       await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith({ color: "success", description: "openCashDrawerSuccess" }));
@@ -346,7 +308,7 @@ describe("ShiftWidget", () => {
       mockOpenCashDrawer.mockRejectedValue(new Error("cash_drawer_not_opened"));
       const cashier = await renderExpandedWidget();
 
-      await cashier.click(screen.getByText("openCashDrawer"));
+      await cashier.click(await screen.findByText("openCashDrawer"));
 
       await waitFor(() => expect(mockAddToast).toHaveBeenCalledWith({ color: "danger", description: "openCashDrawerError" }));
     });
@@ -355,13 +317,14 @@ describe("ShiftWidget", () => {
       mockCanOpenCashDrawer = false;
       await renderExpandedWidget();
 
+      await screen.findByText("closeShiftButton");
       expect(screen.queryByText("openCashDrawer")).not.toBeInTheDocument();
     });
 
     it("opens the cash drawer for the shift close when starting to close the shift", async () => {
       const cashier = await renderExpandedWidget();
 
-      await cashier.click(screen.getByText("closeShiftButton"));
+      await cashier.click(await screen.findByText("closeShiftButton"));
 
       expect(mockOpenCashDrawerForShiftClose).toHaveBeenCalledWith(1);
     });
