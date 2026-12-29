@@ -12,10 +12,11 @@ import {
 } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
+import { CopyButton } from "@/components/shared/CopyButton";
 import { printHtmlDocument } from "@/utils/printHtmlDocument";
 import { useConfigurations } from "@providers/configurations/configurationsProvider";
 
-import { buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
+import { buildFreelanceInvoiceDocumentFonts, buildFreelanceInvoiceHtmlDocument } from "./invoiceDocument";
 import {
   formatInvoiceAmount,
   formatInvoiceDuration,
@@ -81,9 +82,12 @@ function LightningPaymentDetails({ invoice }) {
 
   return (
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
-        <LightningInvoiceExpiryStatus invoice={invoice} />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
+          <LightningInvoiceExpiryStatus invoice={invoice} />
+        </div>
+        <CopyButton value={invoice.bolt11} label={invoiceTranslations("copyButton")} size="sm" />
       </div>
       <p className="text-xs font-mono bg-gray-100 rounded p-2 break-all">{invoice.bolt11}</p>
     </div>
@@ -117,6 +121,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
         bankDetails: invoiceTranslations("bankDetails"),
         lightningDetails: invoiceTranslations("lightningDetails"),
         lightningValidUntil: invoiceTranslations("lightningValidUntil"),
+        lightningCopyHint: invoiceTranslations("document.lightningCopyHint"),
         accountHolder: invoiceTranslations("accountHolder"),
         bankName: invoiceTranslations("bankName"),
         accountNumber: invoiceTranslations("accountNumber"),
@@ -128,6 +133,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose }) {
 
     printHtmlDocument({
       htmlContent: invoiceHtmlDocument,
+      documentFonts: buildFreelanceInvoiceDocumentFonts(invoice),
       title: invoice.invoiceNumber || invoiceTranslations("document.invoiceTitle"),
     });
   };
