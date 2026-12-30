@@ -47,8 +47,8 @@ import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
 import pos.ambrosia.models.FreelanceInvoicePreviewLineItemResponse
 import pos.ambrosia.models.FreelanceInvoicePreviewResponse
 import pos.ambrosia.models.FreelanceInvoiceResponse
+import pos.ambrosia.models.MarkFreelanceInvoicePaidRequest
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
-import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
 import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.models.WalletInvoiceRate
 import pos.ambrosia.models.phoenix.CreateInvoiceRequest
@@ -120,20 +120,20 @@ class FreelanceInvoiceService(
         return persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
     }
 
-    suspend fun registerManualPayment(
+    suspend fun markFreelanceInvoicePaid(
         freelanceInvoiceId: String,
-        registerManualInvoicePaymentRequest: RegisterManualInvoicePaymentRequest,
+        markFreelanceInvoicePaidRequest: MarkFreelanceInvoicePaidRequest,
     ): FreelanceInvoiceResponse {
         val preparedFreelanceInvoicePayment = prepareFreelanceInvoicePayment(freelanceInvoiceId)
-        val manualPaymentMethodName = findPaymentMethodName(registerManualInvoicePaymentRequest.paymentMethodId)
+        val selectedPaymentMethodName = findPaymentMethodName(markFreelanceInvoicePaidRequest.paymentMethodId)
         val receivedLightningPayment = findReceivedLightningPayment(preparedFreelanceInvoicePayment)
         val verifiedFreelanceInvoicePayment =
             if (receivedLightningPayment != null) {
                 buildVerifiedLightningPayment(preparedFreelanceInvoicePayment, receivedLightningPayment)
             } else {
                 VerifiedFreelanceInvoicePayment(
-                    paymentMethodName = manualPaymentMethodName,
-                    transactionId = registerManualInvoicePaymentRequest.transactionId?.trim().orEmpty(),
+                    paymentMethodName = selectedPaymentMethodName,
+                    transactionId = markFreelanceInvoicePaidRequest.transactionId?.trim().orEmpty(),
                     amountCents = preparedFreelanceInvoicePayment.remainingCents,
                 )
             }
@@ -141,7 +141,7 @@ class FreelanceInvoiceService(
         return persistFreelanceInvoicePayment(preparedFreelanceInvoicePayment, verifiedFreelanceInvoicePayment)
     }
 
-    fun undoManualPayment(freelanceInvoiceId: String): FreelanceInvoiceResponse =
+    fun markFreelanceInvoiceUnpaid(freelanceInvoiceId: String): FreelanceInvoiceResponse =
         transaction {
             val freelanceInvoice =
                 InvoiceEntity.findById(parseUuid(freelanceInvoiceId, "freelanceInvoiceId"))
@@ -151,7 +151,7 @@ class FreelanceInvoiceService(
             }
             val freelancePayments = findFreelancePayments(freelanceInvoice)
             if (!canUndoPayments(freelancePayments)) {
-                throw InvalidTimeEntryException("Only manually registered payments can be undone")
+                throw InvalidTimeEntryException("Invoices paid over Lightning cannot be marked as unpaid")
             }
 
             InvoicePaymentsTable.deleteWhere { invoiceId eq freelanceInvoice.id }

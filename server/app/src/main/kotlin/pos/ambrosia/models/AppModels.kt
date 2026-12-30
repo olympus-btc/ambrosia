@@ -942,7 +942,7 @@ data class PayFreelanceInvoiceRequest(
 )
 
 @Serializable
-data class RegisterManualInvoicePaymentRequest(
+data class MarkFreelanceInvoicePaidRequest(
     val paymentMethodId: String,
     val transactionId: String? = null,
 ) {

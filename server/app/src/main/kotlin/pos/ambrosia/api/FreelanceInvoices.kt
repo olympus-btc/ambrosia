@@ -9,14 +9,13 @@ import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
-import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
+import pos.ambrosia.models.MarkFreelanceInvoicePaidRequest
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
-import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
 import pos.ambrosia.services.FreelanceInvoiceService
 import pos.ambrosia.services.PaymentService
 import pos.ambrosia.utils.InvalidTimeEntryException
@@ -64,18 +63,18 @@ fun Route.freelanceInvoices(
             call.respond(HttpStatusCode.OK, paymentService.getPaymentMethods())
         }
 
-        post("/{id}/manual-payment") {
+        post("/{id}/mark-paid") {
             val freelanceInvoiceId = call.parameters["id"] ?: throw InvalidTimeEntryException("Missing freelance invoice ID")
-            val registerManualInvoicePaymentRequest = call.receiveRegisterManualInvoicePaymentRequest()
+            val markFreelanceInvoicePaidRequest = call.receiveMarkFreelanceInvoicePaidRequest()
             call.respond(
                 HttpStatusCode.OK,
-                freelanceInvoiceService.registerManualPayment(freelanceInvoiceId, registerManualInvoicePaymentRequest),
+                freelanceInvoiceService.markFreelanceInvoicePaid(freelanceInvoiceId, markFreelanceInvoicePaidRequest),
             )
         }
 
-        delete("/{id}/manual-payment") {
+        post("/{id}/mark-unpaid") {
             val freelanceInvoiceId = call.parameters["id"] ?: throw InvalidTimeEntryException("Missing freelance invoice ID")
-            call.respond(HttpStatusCode.OK, freelanceInvoiceService.undoManualPayment(freelanceInvoiceId))
+            call.respond(HttpStatusCode.OK, freelanceInvoiceService.markFreelanceInvoiceUnpaid(freelanceInvoiceId))
         }
 
         post("/{id}/pay") {
@@ -92,7 +91,7 @@ private suspend fun ApplicationCall.receiveCreateFreelanceInvoiceRequest(): Crea
 private suspend fun ApplicationCall.receivePayFreelanceInvoiceRequest(): PayFreelanceInvoiceRequest =
     receiveFreelanceInvoiceRequest("Invalid freelance invoice payment request body")
 
-private suspend fun ApplicationCall.receiveRegisterManualInvoicePaymentRequest(): RegisterManualInvoicePaymentRequest =
+private suspend fun ApplicationCall.receiveMarkFreelanceInvoicePaidRequest(): MarkFreelanceInvoicePaidRequest =
     receiveFreelanceInvoiceRequest("Invalid freelance invoice payment request body")
 
 private suspend inline fun <reified T : Any> ApplicationCall.receiveFreelanceInvoiceRequest(invalidRequestMessage: String): T =
