@@ -5,12 +5,15 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.After
 import org.junit.Before
+import pos.ambrosia.db.tables.RoleEntity
 import pos.ambrosia.db.tables.UserEntity
 import pos.ambrosia.models.UpdateUserRequest
 import pos.ambrosia.models.User
 import pos.ambrosia.services.UsersService
+import pos.ambrosia.utils.DuplicateUserNameException
 import pos.ambrosia.utils.ExposedTestDb
 import pos.ambrosia.utils.LastAdminRemovalException
+import pos.ambrosia.utils.RequestValidationException
 import pos.ambrosia.utils.SecretsCipher
 import pos.ambrosia.utils.testJwtConfig
 import java.io.File
@@ -18,6 +21,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -48,6 +52,53 @@ class UsersServiceTest {
             assertFailsWith<LastAdminRemovalException> {
                 service.updateUser(userId, UpdateUserRequest(roleId = cashierRoleId))
             }
+        }
+    }
+
+    @Test
+    fun `updateUser rejects unknown, malformed and deleted roles`() {
+        runBlocking {
+            val cashierRoleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+            val deletedRoleId = ExposedTestDb.seedRole("Deleted role", isAdmin = false)
+            transaction { RoleEntity.findById(UUID.fromString(deletedRoleId))?.isDeleted = true }
+            val userId = ExposedTestDb.seedUser("cashier-user", roleId = cashierRoleId)
+
+            listOf(UUID.randomUUID().toString(), "not-a-role-id", deletedRoleId).forEach { invalidRoleId ->
+                assertFailsWith<RequestValidationException>("role '$invalidRoleId' should be rejected") {
+                    service.updateUser(userId, UpdateUserRequest(roleId = invalidRoleId))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `updateUser reports a duplicate name when it also moves an admin to another role`() {
+        runBlocking {
+            val adminRoleId = ExposedTestDb.seedRole("Admin", isAdmin = true)
+            val cashierRoleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+            ExposedTestDb.seedUser("remaining-admin", roleId = adminRoleId)
+            ExposedTestDb.seedUser("cashier-user", roleId = cashierRoleId)
+            val userId = ExposedTestDb.seedUser("admin-user", roleId = adminRoleId)
+
+            assertFailsWith<DuplicateUserNameException> {
+                service.updateUser(userId, UpdateUserRequest(name = "cashier-user", roleId = cashierRoleId))
+            }
+        }
+    }
+
+    @Test
+    fun `updateUser leaves a deleted user unchanged`() {
+        runBlocking {
+            val adminRoleId = ExposedTestDb.seedRole("Admin", isAdmin = true)
+            val cashierRoleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+            ExposedTestDb.seedUser("admin-user", roleId = adminRoleId)
+            val userId = ExposedTestDb.seedUser("cashier-user", roleId = cashierRoleId)
+            assertTrue(service.deleteUser(userId))
+
+            assertFalse(service.updateUser(userId, UpdateUserRequest(name = "renamed-user")))
+
+            val storedUser = transaction { UserEntity.findById(UUID.fromString(userId)) }
+            assertEquals("DELETED-$userId", storedUser?.name)
         }
     }
 
@@ -201,6 +252,24 @@ class UsersServiceTest {
 
             assertEquals("cashier@example.com", user.email)
             assertEquals("+1-555-0100", user.phone)
+        }
+    }
+
+    @Test
+    fun `getUsers reports whether each user has an admin role`() {
+        runBlocking {
+            val adminRoleId = ExposedTestDb.seedRole("Admin", isAdmin = true)
+            val cashierRoleId = ExposedTestDb.seedRole("Cashier", isAdmin = false)
+            ExposedTestDb.seedUser("admin-user", roleId = adminRoleId)
+            ExposedTestDb.seedUser("cashier-user", roleId = cashierRoleId)
+            ExposedTestDb.seedUser("user-without-role")
+
+            val isAdminByUserName = service.getUsers().associate { it.name to it.isAdmin }
+
+            assertEquals(
+                mapOf<String, Boolean?>("admin-user" to true, "cashier-user" to false, "user-without-role" to false),
+                isAdminByUserName,
+            )
         }
     }
 
