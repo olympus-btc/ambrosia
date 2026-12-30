@@ -19,11 +19,16 @@ import {
 import { GenerateInvoiceModal } from "./GenerateInvoiceModal";
 import { InvoiceDetailModal } from "./InvoiceDetailModal";
 import { InvoicesList } from "./InvoicesList";
+import { MarkInvoicePaidModal } from "./MarkInvoicePaidModal";
+import { MarkInvoiceUnpaidModal } from "./MarkInvoiceUnpaidModal";
 
 export function Invoices() {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
+  const [isMarkPaidModalOpen, setIsMarkPaidModalOpen] = useState(false);
+  const [isMarkUnpaidModalOpen, setIsMarkUnpaidModalOpen] = useState(false);
+  const [paymentMethods, setPaymentMethods] = useState([]);
   const {
     invoices,
     selectedInvoice,
@@ -33,6 +38,9 @@ export function Invoices() {
     fetchInvoiceDetail,
     createFreelanceInvoice,
     previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
     clearSelectedInvoice,
   } = useFreelanceInvoices({ skipForbiddenRedirect: true });
   const { clients } = useFreelanceClients({ skipForbiddenRedirect: true });
@@ -62,6 +70,55 @@ export function Invoices() {
         color: "danger",
       });
       throw createInvoiceError;
+    }
+  };
+
+  const handleOpenMarkPaidModal = async () => {
+    try {
+      setPaymentMethods(await fetchInvoicePaymentMethods());
+      setIsMarkPaidModalOpen(true);
+    } catch {
+      addToast({
+        title: invoiceTranslations("toasts.paymentMethodsErrorTitle"),
+        description: invoiceTranslations("toasts.paymentMethodsErrorDescription"),
+        color: "danger",
+      });
+    }
+  };
+
+  const handleMarkInvoicePaid = async (markPaidRequest) => {
+    try {
+      const paidInvoice = await markFreelanceInvoicePaid(selectedInvoice.id, markPaidRequest);
+      const wasReceivedByLightningNode = paidInvoice?.payment?.canBeUndone === false;
+      addToast({
+        description: invoiceTranslations(
+          wasReceivedByLightningNode ? "toasts.lightningPaymentFound" : "toasts.markPaidSuccess",
+        ),
+        color: "success",
+      });
+      setIsMarkPaidModalOpen(false);
+    } catch (markPaidError) {
+      addToast({
+        title: invoiceTranslations("toasts.markPaidErrorTitle"),
+        description: invoiceTranslations("toasts.markPaidErrorDescription"),
+        color: "danger",
+      });
+      throw markPaidError;
+    }
+  };
+
+  const handleMarkInvoiceUnpaid = async () => {
+    try {
+      await markFreelanceInvoiceUnpaid(selectedInvoice.id);
+      addToast({ description: invoiceTranslations("toasts.undoPaymentSuccess"), color: "success" });
+      setIsMarkUnpaidModalOpen(false);
+    } catch (markUnpaidError) {
+      addToast({
+        title: invoiceTranslations("toasts.undoPaymentErrorTitle"),
+        description: invoiceTranslations("toasts.undoPaymentErrorDescription"),
+        color: "danger",
+      });
+      throw markUnpaidError;
     }
   };
 
@@ -124,6 +181,23 @@ export function Invoices() {
         isLoading={loadingInvoiceDetail}
         isOpen={isDetailModalOpen}
         onClose={handleCloseDetailModal}
+        onMarkAsPaid={handleOpenMarkPaidModal}
+        onMarkAsUnpaid={() => setIsMarkUnpaidModalOpen(true)}
+      />
+
+      <MarkInvoicePaidModal
+        invoice={selectedInvoice}
+        paymentMethods={paymentMethods}
+        isOpen={isMarkPaidModalOpen}
+        onClose={() => setIsMarkPaidModalOpen(false)}
+        onConfirm={handleMarkInvoicePaid}
+      />
+
+      <MarkInvoiceUnpaidModal
+        invoice={selectedInvoice}
+        isOpen={isMarkUnpaidModalOpen}
+        onClose={() => setIsMarkUnpaidModalOpen(false)}
+        onConfirm={handleMarkInvoiceUnpaid}
       />
 
       <GenerateInvoiceModal

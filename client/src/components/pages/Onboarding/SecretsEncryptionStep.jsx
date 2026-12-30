@@ -3,7 +3,7 @@
 import { Checkbox } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
-import { WalletPasswordEncryptionWarning } from "@components/shared/WalletPasswordEncryptionWarning";
+import { WarningNotice } from "@components/shared/WarningNotice";
 
 export function SecretsEncryptionStep({ secretsEncryptionData, onChange }) {
   const secretsEncryptionTranslations = useTranslations();
@@ -24,7 +24,7 @@ export function SecretsEncryptionStep({ secretsEncryptionData, onChange }) {
 
       {secretsEncryptionData.activateSecretsEncryption && (
         <div className="mt-4 space-y-2">
-          <WalletPasswordEncryptionWarning message={secretsEncryptionTranslations("stepSecretsEncryption.walletPasswordWarning")} />
+          <WarningNotice message={secretsEncryptionTranslations("stepSecretsEncryption.walletPasswordWarning")} />
           <p className="text-xs text-gray-400">{secretsEncryptionTranslations("stepSecretsEncryption.laterHint")}</p>
         </div>
       )}

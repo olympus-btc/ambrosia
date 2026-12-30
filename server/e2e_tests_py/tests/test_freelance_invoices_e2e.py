@@ -141,6 +141,69 @@ class TestFreelanceBankInvoices:
         logger.info("✓ POST /freelance/invoices stores and returns the bank snapshot")
 
     @pytest.mark.asyncio
+    async def test_invoice_can_be_marked_as_paid_and_as_unpaid(
+        self, admin_client, bank_client_with_billable_hours
+    ):
+        client_id, payout_account_id = bank_client_with_billable_hours
+        create_invoice_response = await admin_client.post(
+            "/freelance/invoices",
+            json={
+                "clientId": client_id,
+                "periodStart": PERIOD_START,
+                "periodEnd": PERIOD_END,
+                "payoutAccountId": payout_account_id,
+            },
+        )
+        assert_status_code(
+            create_invoice_response, 201, "Creating a bank invoice should return 201"
+        )
+        invoice_path = f"/freelance/invoices/{create_invoice_response.json()['id']}"
+
+        payment_methods_response = await admin_client.get(
+            "/freelance/invoices/payment-methods"
+        )
+        assert_status_code(
+            payment_methods_response, 200, "Invoice payment methods should be listed"
+        )
+        cash_method_id = next(
+            payment_method["id"]
+            for payment_method in payment_methods_response.json()
+            if payment_method["name"] == "Cash"
+        )
+        mark_paid_request = {
+            "paymentMethodId": cash_method_id,
+            "transactionId": "e2e-1",
+        }
+
+        mark_paid_response = await admin_client.post(
+            f"{invoice_path}/mark-paid", json=mark_paid_request
+        )
+        assert_status_code(
+            mark_paid_response, 200, "The invoice should be marked as paid"
+        )
+        paid_invoice = (await admin_client.get(invoice_path)).json()
+        assert paid_invoice["status"] == "paid"
+        assert paid_invoice["payment"]["paymentMethodName"] == "Cash"
+        assert paid_invoice["payment"]["transactionId"] == "e2e-1"
+        assert paid_invoice["payment"]["canBeUndone"] is True
+
+        repeated_mark_paid_response = await admin_client.post(
+            f"{invoice_path}/mark-paid", json=mark_paid_request
+        )
+        assert_status_code(
+            repeated_mark_paid_response, 400, "A paid invoice cannot be paid again"
+        )
+
+        mark_unpaid_response = await admin_client.post(f"{invoice_path}/mark-unpaid")
+        assert_status_code(
+            mark_unpaid_response, 200, "The invoice should be marked as unpaid"
+        )
+        unpaid_invoice = (await admin_client.get(invoice_path)).json()
+        assert unpaid_invoice["status"] == "generated"
+        assert unpaid_invoice.get("payment") is None
+        logger.info("✓ Invoices can be marked as paid and as unpaid")
+
+    @pytest.mark.asyncio
     async def test_create_invoice_without_payout_account_returns_400(
         self, admin_client, bank_client_with_billable_hours
     ):

@@ -95,6 +95,60 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     return await parseJsonResponse(previewInvoiceResponse, {});
   }, []);
 
+  const fetchInvoicePaymentMethods = useCallback(async () => {
+    const paymentMethodsResponse = await httpClient("/freelance/invoices/payment-methods", {
+      skipForbiddenRedirect: true,
+    });
+
+    if (paymentMethodsResponse.ok === false) {
+      throw await buildParsedHttpError(paymentMethodsResponse, "Error loading invoice payment methods");
+    }
+
+    return toArray(await parseJsonResponse(paymentMethodsResponse, []));
+  }, []);
+
+  const markFreelanceInvoicePaid = useCallback(
+    async (invoiceId, markPaidRequest) => {
+      const markPaidResponse = await httpClient(`/freelance/invoices/${invoiceId}/mark-paid`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(markPaidRequest),
+        skipForbiddenRedirect: true,
+      });
+
+      if (markPaidResponse.ok === false) {
+        throw await buildParsedHttpError(markPaidResponse, "Error marking invoice as paid");
+      }
+
+      const paidInvoice = await parseJsonResponse(markPaidResponse, null);
+      setSelectedInvoice(paidInvoice);
+      await fetchInvoices();
+      return paidInvoice;
+    },
+    [fetchInvoices],
+  );
+
+  const markFreelanceInvoiceUnpaid = useCallback(
+    async (invoiceId) => {
+      const markUnpaidResponse = await httpClient(`/freelance/invoices/${invoiceId}/mark-unpaid`, {
+        method: "POST",
+        skipForbiddenRedirect: true,
+      });
+
+      if (markUnpaidResponse.ok === false) {
+        throw await buildParsedHttpError(markUnpaidResponse, "Error marking invoice as unpaid");
+      }
+
+      const unpaidInvoice = await parseJsonResponse(markUnpaidResponse, null);
+      setSelectedInvoice(unpaidInvoice);
+      await fetchInvoices();
+      return unpaidInvoice;
+    },
+    [fetchInvoices],
+  );
+
   useEffect(() => {
     fetchInvoices();
   }, [fetchInvoices]);
@@ -110,6 +164,9 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     fetchInvoiceDetail,
     createFreelanceInvoice,
     previewFreelanceInvoice,
+    fetchInvoicePaymentMethods,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
     clearSelectedInvoice: () => setSelectedInvoice(null),
   };
 }

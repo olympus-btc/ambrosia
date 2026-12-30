@@ -18,6 +18,7 @@ import pos.ambrosia.api.configureFreelanceInvoices
 import pos.ambrosia.api.handler
 import pos.ambrosia.models.FreelanceInvoicePreviewResponse
 import pos.ambrosia.models.FreelanceInvoiceResponse
+import pos.ambrosia.models.PaymentMethod
 import pos.ambrosia.utils.ExposedTestDb
 import pos.ambrosia.utils.grantPermissions
 import pos.ambrosia.utils.installNonAdminAuth
@@ -170,6 +171,96 @@ class FreelanceInvoiceRoutesTest {
 
             assertEquals(HttpStatusCode.OK, payFreelanceInvoiceResponse.status)
             assertEquals("paid", paidFreelanceInvoice.status)
+        }
+
+    @Test
+    fun `mark paid routes list methods, mark the invoice as paid and as unpaid`() =
+        testApplication {
+            val authWithPermission = installNonAdminAuth("invoice-manual-pay", "invoice-manual-pay-user")
+            grantPermissions("invoice-manual-pay", "invoices_create", "invoices_pay")
+            val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
+            val freelanceInvoiceFixture = createFreelanceInvoiceFixture()
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureFreelanceInvoices()
+            }
+            val createFreelanceInvoiceResponse =
+                client.post("/freelance/invoices") {
+                    withAuthCookies(authWithPermission)
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody(
+                        """{
+                            "clientId":"${freelanceInvoiceFixture.clientId}",
+                            "periodStart":"2026-08-17",
+                            "periodEnd":"2026-08-23"
+                        }""",
+                    )
+                }
+            val createdFreelanceInvoice = Json.decodeFromString<FreelanceInvoiceResponse>(createFreelanceInvoiceResponse.bodyAsText())
+            val markPaidPath = "/freelance/invoices/${createdFreelanceInvoice.id}/mark-paid"
+            val markUnpaidPath = "/freelance/invoices/${createdFreelanceInvoice.id}/mark-unpaid"
+
+            val paymentMethodsResponse =
+                client.get("/freelance/invoices/payment-methods") { withAuthCookies(authWithPermission) }
+            val invalidMarkPaidResponse =
+                client.post(markPaidPath) {
+                    withAuthCookies(authWithPermission)
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody("{}")
+                }
+            val markPaidResponse =
+                client.post(markPaidPath) {
+                    withAuthCookies(authWithPermission)
+                    header(HttpHeaders.ContentType, "application/json")
+                    setBody("""{"paymentMethodId":"$cashMethodId","transactionId":"receipt-7"}""")
+                }
+            val markUnpaidResponse = client.post(markUnpaidPath) { withAuthCookies(authWithPermission) }
+
+            assertEquals(HttpStatusCode.OK, paymentMethodsResponse.status)
+            assertEquals(
+                listOf("Cash"),
+                Json
+                    .decodeFromString<List<PaymentMethod>>(paymentMethodsResponse.bodyAsText())
+                    .map { paymentMethod -> paymentMethod.name },
+            )
+            assertEquals(HttpStatusCode.BadRequest, invalidMarkPaidResponse.status)
+            assertEquals(HttpStatusCode.OK, markPaidResponse.status)
+            assertEquals("paid", Json.decodeFromString<FreelanceInvoiceResponse>(markPaidResponse.bodyAsText()).status)
+            assertEquals(HttpStatusCode.OK, markUnpaidResponse.status)
+            assertEquals("generated", Json.decodeFromString<FreelanceInvoiceResponse>(markUnpaidResponse.bodyAsText()).status)
+        }
+
+    @Test
+    fun `mark paid and mark unpaid routes require the pay permission`() =
+        testApplication {
+            val authWithoutPayPermission = installNonAdminAuth("invoice-no-pay", "invoice-no-pay-user")
+            grantPermissions("invoice-no-pay", "invoices_create", "invoices_read")
+            application {
+                install(ContentNegotiation) { json() }
+                handler()
+                configureFreelanceInvoices()
+            }
+            val markPaidPath = "/freelance/invoices/00000000-0000-0000-0000-000000000000/mark-paid"
+            val markUnpaidPath = "/freelance/invoices/00000000-0000-0000-0000-000000000000/mark-unpaid"
+
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                client.get("/freelance/invoices/payment-methods") { withAuthCookies(authWithoutPayPermission) }.status,
+            )
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                client
+                    .post(markPaidPath) {
+                        withAuthCookies(authWithoutPayPermission)
+                        header(HttpHeaders.ContentType, "application/json")
+                        setBody("""{"paymentMethodId":"00000000-0000-0000-0000-000000000000"}""")
+                    }.status,
+            )
+            assertEquals(
+                HttpStatusCode.Forbidden,
+                client.post(markUnpaidPath) { withAuthCookies(authWithoutPayPermission) }.status,
+            )
         }
 
     @Test
