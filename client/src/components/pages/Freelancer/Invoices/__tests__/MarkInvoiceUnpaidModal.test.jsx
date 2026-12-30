@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import { UndoInvoicePaymentModal } from "../UndoInvoicePaymentModal";
+import { MarkInvoiceUnpaidModal } from "../MarkInvoiceUnpaidModal";
 
 jest.mock("next-intl", () => ({
   useTranslations: () => (translationKey) => translationKey,
@@ -17,11 +17,11 @@ jest.mock("@heroui/react", () => ({
   ModalHeader: ({ children }) => <h2>{children}</h2>,
 }));
 
-describe("UndoInvoicePaymentModal", () => {
-  it("undoes the payment only after confirming", async () => {
+describe("MarkInvoiceUnpaidModal", () => {
+  it("marks the invoice as unpaid only after confirming", async () => {
     const onConfirm = jest.fn().mockResolvedValue(undefined);
     render(
-      <UndoInvoicePaymentModal invoice={{ invoiceNumber: "2026-000001" }} isOpen onClose={jest.fn()} onConfirm={onConfirm} />,
+      <MarkInvoiceUnpaidModal invoice={{ invoiceNumber: "2026-000001" }} isOpen onClose={jest.fn()} onConfirm={onConfirm} />,
     );
     expect(onConfirm).not.toHaveBeenCalled();
 
@@ -32,10 +32,10 @@ describe("UndoInvoicePaymentModal", () => {
     await waitFor(() => expect(confirmButton).toBeEnabled());
   });
 
-  it("stays usable when undoing fails", async () => {
+  it("stays usable when marking as unpaid fails", async () => {
     const onConfirm = jest.fn().mockRejectedValue(new Error("failed"));
     render(
-      <UndoInvoicePaymentModal invoice={{ invoiceNumber: "2026-000001" }} isOpen onClose={jest.fn()} onConfirm={onConfirm} />,
+      <MarkInvoiceUnpaidModal invoice={{ invoiceNumber: "2026-000001" }} isOpen onClose={jest.fn()} onConfirm={onConfirm} />,
     );
 
     const confirmButton = screen.getByRole("button", { name: "undoPayment.confirmButton" });

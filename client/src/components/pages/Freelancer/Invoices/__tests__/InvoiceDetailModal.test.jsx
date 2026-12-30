@@ -223,20 +223,20 @@ describe("InvoiceDetailModal", () => {
     expect(onMarkAsPaid).toHaveBeenCalledTimes(1);
   });
 
-  it("offers to undo only payments that were registered manually", () => {
-    const onUndoPayment = jest.fn();
+  it("offers to mark as unpaid only invoices that were not paid over Lightning", () => {
+    const onMarkAsUnpaid = jest.fn();
     const { rerender } = render(
       <InvoiceDetailModal
         invoice={paidLightningInvoice}
         isLoading={false}
         isOpen
         onClose={jest.fn()}
-        onUndoPayment={onUndoPayment}
+        onMarkAsUnpaid={onMarkAsUnpaid}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "payment.undoButton" }));
-    expect(onUndoPayment).toHaveBeenCalledTimes(1);
+    expect(onMarkAsUnpaid).toHaveBeenCalledTimes(1);
 
     rerender(
       <InvoiceDetailModal
@@ -244,7 +244,7 @@ describe("InvoiceDetailModal", () => {
         isLoading={false}
         isOpen
         onClose={jest.fn()}
-        onUndoPayment={onUndoPayment}
+        onMarkAsUnpaid={onMarkAsUnpaid}
       />,
     );
     expect(screen.queryByRole("button", { name: "payment.undoButton" })).not.toBeInTheDocument();

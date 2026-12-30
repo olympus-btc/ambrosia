@@ -24,8 +24,8 @@ function FreelanceInvoicesHookTestComponent() {
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
-    registerManualPayment,
-    undoManualPayment,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
   } = useFreelanceInvoices({ skipForbiddenRedirect: true });
 
   useEffect(() => {
@@ -33,15 +33,15 @@ function FreelanceInvoicesHookTestComponent() {
     hookHandlers.createFreelanceInvoice = createFreelanceInvoice;
     hookHandlers.previewFreelanceInvoice = previewFreelanceInvoice;
     hookHandlers.fetchInvoicePaymentMethods = fetchInvoicePaymentMethods;
-    hookHandlers.registerManualPayment = registerManualPayment;
-    hookHandlers.undoManualPayment = undoManualPayment;
+    hookHandlers.markFreelanceInvoicePaid = markFreelanceInvoicePaid;
+    hookHandlers.markFreelanceInvoiceUnpaid = markFreelanceInvoiceUnpaid;
   }, [
     fetchInvoiceDetail,
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
-    registerManualPayment,
-    undoManualPayment,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
   ]);
 
   return (
@@ -171,8 +171,8 @@ describe("useFreelanceInvoices", () => {
     expect(httpClient).toHaveBeenCalledTimes(2);
   });
 
-  it("registers and undoes a manual payment, refreshing the open invoice and the list", async () => {
-    const manualPaymentRequest = { paymentMethodId: "method-cash", transactionId: "receipt-7" };
+  it("marks an invoice as paid and as unpaid, refreshing the open invoice and the list", async () => {
+    const markPaidRequest = { paymentMethodId: "method-cash", transactionId: "receipt-7" };
     httpClient.mockResolvedValue({ ok: true, status: 200 });
     parseJsonResponse.mockResolvedValueOnce([]);
     parseJsonResponse.mockResolvedValueOnce({ id: "invoice-1", invoiceNumber: "paid-invoice" });
@@ -184,24 +184,24 @@ describe("useFreelanceInvoices", () => {
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
 
     await act(async () => {
-      await hookHandlers.registerManualPayment("invoice-1", manualPaymentRequest);
+      await hookHandlers.markFreelanceInvoicePaid("invoice-1", markPaidRequest);
     });
-    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/manual-payment", {
+    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/mark-paid", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(manualPaymentRequest),
+      body: JSON.stringify(markPaidRequest),
       skipForbiddenRedirect: true,
     });
     expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("paid-invoice");
     expect(screen.getByTestId("first-invoice-number")).toHaveTextContent("paid-invoice");
 
     await act(async () => {
-      await hookHandlers.undoManualPayment("invoice-1");
+      await hookHandlers.markFreelanceInvoiceUnpaid("invoice-1");
     });
-    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/manual-payment", {
-      method: "DELETE",
+    expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/invoice-1/mark-unpaid", {
+      method: "POST",
       skipForbiddenRedirect: true,
     });
     expect(screen.getByTestId("selected-invoice-number")).toHaveTextContent("unpaid-invoice");
@@ -220,7 +220,7 @@ describe("useFreelanceInvoices", () => {
     expect(httpClient).toHaveBeenCalledWith("/freelance/invoices/payment-methods", { skipForbiddenRedirect: true });
   });
 
-  it("throws parsed errors when a manual payment is rejected", async () => {
+  it("throws parsed errors when marking an invoice as paid is rejected", async () => {
     httpClient.mockResolvedValueOnce({ ok: true, status: 200 });
     parseJsonResponse.mockResolvedValueOnce([]);
     httpClient.mockResolvedValueOnce({ ok: false, status: 400 });
@@ -229,7 +229,7 @@ describe("useFreelanceInvoices", () => {
     render(<FreelanceInvoicesHookTestComponent />);
     await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("no"));
 
-    await expect(hookHandlers.registerManualPayment("invoice-1", {})).rejects.toMatchObject({
+    await expect(hookHandlers.markFreelanceInvoicePaid("invoice-1", {})).rejects.toMatchObject({
       status: 400,
       responseMessage: "Freelance invoice is already paid",
     });
