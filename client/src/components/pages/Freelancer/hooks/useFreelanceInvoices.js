@@ -107,44 +107,44 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     return toArray(await parseJsonResponse(paymentMethodsResponse, []));
   }, []);
 
-  const registerManualPayment = useCallback(
-    async (invoiceId, manualPaymentRequest) => {
-      const manualPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
+  const markFreelanceInvoicePaid = useCallback(
+    async (invoiceId, markPaidRequest) => {
+      const markPaidResponse = await httpClient(`/freelance/invoices/${invoiceId}/mark-paid`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(manualPaymentRequest),
+        body: JSON.stringify(markPaidRequest),
         skipForbiddenRedirect: true,
       });
 
-      if (manualPaymentResponse.ok === false) {
-        throw await buildParsedHttpError(manualPaymentResponse, "Error registering manual invoice payment");
+      if (markPaidResponse.ok === false) {
+        throw await buildParsedHttpError(markPaidResponse, "Error marking invoice as paid");
       }
 
-      const paidInvoiceData = await parseJsonResponse(manualPaymentResponse, null);
-      setSelectedInvoice(paidInvoiceData);
+      const paidInvoice = await parseJsonResponse(markPaidResponse, null);
+      setSelectedInvoice(paidInvoice);
       await fetchInvoices();
-      return paidInvoiceData;
+      return paidInvoice;
     },
     [fetchInvoices],
   );
 
-  const undoManualPayment = useCallback(
+  const markFreelanceInvoiceUnpaid = useCallback(
     async (invoiceId) => {
-      const undoPaymentResponse = await httpClient(`/freelance/invoices/${invoiceId}/manual-payment`, {
-        method: "DELETE",
+      const markUnpaidResponse = await httpClient(`/freelance/invoices/${invoiceId}/mark-unpaid`, {
+        method: "POST",
         skipForbiddenRedirect: true,
       });
 
-      if (undoPaymentResponse.ok === false) {
-        throw await buildParsedHttpError(undoPaymentResponse, "Error undoing manual invoice payment");
+      if (markUnpaidResponse.ok === false) {
+        throw await buildParsedHttpError(markUnpaidResponse, "Error marking invoice as unpaid");
       }
 
-      const unpaidInvoiceData = await parseJsonResponse(undoPaymentResponse, null);
-      setSelectedInvoice(unpaidInvoiceData);
+      const unpaidInvoice = await parseJsonResponse(markUnpaidResponse, null);
+      setSelectedInvoice(unpaidInvoice);
       await fetchInvoices();
-      return unpaidInvoiceData;
+      return unpaidInvoice;
     },
     [fetchInvoices],
   );
@@ -165,8 +165,8 @@ export function useFreelanceInvoices({ skipForbiddenRedirect = false } = {}) {
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
-    registerManualPayment,
-    undoManualPayment,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
     clearSelectedInvoice: () => setSelectedInvoice(null),
   };
 }

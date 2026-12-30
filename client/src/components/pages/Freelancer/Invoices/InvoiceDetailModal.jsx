@@ -91,9 +91,9 @@ function LightningPaymentDetails({ invoice }) {
   );
 }
 
-function InvoicePaymentDetails({ invoice, onUndoPayment }) {
+function InvoicePaymentDetails({ invoice, onMarkAsUnpaid }) {
   if (isInvoicePaid(invoice)) {
-    return <InvoicePaymentSummary invoicePayment={invoice.payment} onUndoPayment={onUndoPayment} />;
+    return <InvoicePaymentSummary invoicePayment={invoice.payment} onMarkAsUnpaid={onMarkAsUnpaid} />;
   }
   if (invoice?.paymentMethod === "bank") return <BankPaymentDetails invoice={invoice} />;
   if (invoice?.paymentMethod === "lightning") return <LightningPaymentDetails invoice={invoice} />;
@@ -101,7 +101,7 @@ function InvoicePaymentDetails({ invoice, onUndoPayment }) {
   return null;
 }
 
-export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMarkAsPaid, onUndoPayment }) {
+export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMarkAsPaid, onMarkAsUnpaid }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const { config: businessConfig } = useConfigurations();
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
@@ -218,7 +218,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
                 </div>
               </div>
 
-              <InvoicePaymentDetails invoice={invoice} onUndoPayment={onUndoPayment} />
+              <InvoicePaymentDetails invoice={invoice} onMarkAsUnpaid={onMarkAsUnpaid} />
             </>
           )}
         </ModalBody>

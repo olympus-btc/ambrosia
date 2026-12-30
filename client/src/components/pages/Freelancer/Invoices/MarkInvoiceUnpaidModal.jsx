@@ -5,23 +5,23 @@ import { useRef, useState } from "react";
 import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from "@heroui/react";
 import { useTranslations } from "next-intl";
 
-export function UndoInvoicePaymentModal({ invoice, isOpen, onClose, onConfirm }) {
+export function MarkInvoiceUnpaidModal({ invoice, isOpen, onClose, onConfirm }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
-  const [isUndoing, setIsUndoing] = useState(false);
-  const isUndoingRef = useRef(false);
+  const [isMarkingUnpaid, setIsMarkingUnpaid] = useState(false);
+  const isMarkingUnpaidRef = useRef(false);
 
-  const handleConfirmUndoPayment = async () => {
-    if (isUndoingRef.current) return;
+  const handleConfirmMarkUnpaid = async () => {
+    if (isMarkingUnpaidRef.current) return;
 
-    isUndoingRef.current = true;
+    isMarkingUnpaidRef.current = true;
     try {
-      setIsUndoing(true);
+      setIsMarkingUnpaid(true);
       await onConfirm();
     } catch {
       return;
     } finally {
-      isUndoingRef.current = false;
-      setIsUndoing(false);
+      isMarkingUnpaidRef.current = false;
+      setIsMarkingUnpaid(false);
     }
   };
 
@@ -48,15 +48,15 @@ export function UndoInvoicePaymentModal({ invoice, isOpen, onClose, onConfirm })
             type="button"
             className="px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             onPress={onClose}
-            isDisabled={isUndoing}
+            isDisabled={isMarkingUnpaid}
           >
             {invoiceTranslations("undoPayment.cancelButton")}
           </Button>
           <Button
             color="danger"
-            onPress={handleConfirmUndoPayment}
-            isDisabled={isUndoing}
-            isLoading={isUndoing}
+            onPress={handleConfirmMarkUnpaid}
+            isDisabled={isMarkingUnpaid}
+            isLoading={isMarkingUnpaid}
           >
             {invoiceTranslations("undoPayment.confirmButton")}
           </Button>

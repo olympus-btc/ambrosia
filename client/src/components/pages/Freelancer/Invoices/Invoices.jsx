@@ -20,14 +20,14 @@ import { GenerateInvoiceModal } from "./GenerateInvoiceModal";
 import { InvoiceDetailModal } from "./InvoiceDetailModal";
 import { InvoicesList } from "./InvoicesList";
 import { MarkInvoicePaidModal } from "./MarkInvoicePaidModal";
-import { UndoInvoicePaymentModal } from "./UndoInvoicePaymentModal";
+import { MarkInvoiceUnpaidModal } from "./MarkInvoiceUnpaidModal";
 
 export function Invoices() {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isGenerateModalOpen, setIsGenerateModalOpen] = useState(false);
   const [isMarkPaidModalOpen, setIsMarkPaidModalOpen] = useState(false);
-  const [isUndoPaymentModalOpen, setIsUndoPaymentModalOpen] = useState(false);
+  const [isMarkUnpaidModalOpen, setIsMarkUnpaidModalOpen] = useState(false);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const {
     invoices,
@@ -39,8 +39,8 @@ export function Invoices() {
     createFreelanceInvoice,
     previewFreelanceInvoice,
     fetchInvoicePaymentMethods,
-    registerManualPayment,
-    undoManualPayment,
+    markFreelanceInvoicePaid,
+    markFreelanceInvoiceUnpaid,
     clearSelectedInvoice,
   } = useFreelanceInvoices({ skipForbiddenRedirect: true });
   const { clients } = useFreelanceClients({ skipForbiddenRedirect: true });
@@ -86,9 +86,9 @@ export function Invoices() {
     }
   };
 
-  const handleMarkInvoicePaid = async (manualPaymentRequest) => {
+  const handleMarkInvoicePaid = async (markPaidRequest) => {
     try {
-      const paidInvoice = await registerManualPayment(selectedInvoice.id, manualPaymentRequest);
+      const paidInvoice = await markFreelanceInvoicePaid(selectedInvoice.id, markPaidRequest);
       const wasReceivedByLightningNode = paidInvoice?.payment?.canBeUndone === false;
       addToast({
         description: invoiceTranslations(
@@ -107,18 +107,18 @@ export function Invoices() {
     }
   };
 
-  const handleUndoInvoicePayment = async () => {
+  const handleMarkInvoiceUnpaid = async () => {
     try {
-      await undoManualPayment(selectedInvoice.id);
+      await markFreelanceInvoiceUnpaid(selectedInvoice.id);
       addToast({ description: invoiceTranslations("toasts.undoPaymentSuccess"), color: "success" });
-      setIsUndoPaymentModalOpen(false);
-    } catch (undoPaymentError) {
+      setIsMarkUnpaidModalOpen(false);
+    } catch (markUnpaidError) {
       addToast({
         title: invoiceTranslations("toasts.undoPaymentErrorTitle"),
         description: invoiceTranslations("toasts.undoPaymentErrorDescription"),
         color: "danger",
       });
-      throw undoPaymentError;
+      throw markUnpaidError;
     }
   };
 
@@ -182,7 +182,7 @@ export function Invoices() {
         isOpen={isDetailModalOpen}
         onClose={handleCloseDetailModal}
         onMarkAsPaid={handleOpenMarkPaidModal}
-        onUndoPayment={() => setIsUndoPaymentModalOpen(true)}
+        onMarkAsUnpaid={() => setIsMarkUnpaidModalOpen(true)}
       />
 
       <MarkInvoicePaidModal
@@ -193,11 +193,11 @@ export function Invoices() {
         onConfirm={handleMarkInvoicePaid}
       />
 
-      <UndoInvoicePaymentModal
+      <MarkInvoiceUnpaidModal
         invoice={selectedInvoice}
-        isOpen={isUndoPaymentModalOpen}
-        onClose={() => setIsUndoPaymentModalOpen(false)}
-        onConfirm={handleUndoInvoicePayment}
+        isOpen={isMarkUnpaidModalOpen}
+        onClose={() => setIsMarkUnpaidModalOpen(false)}
+        onConfirm={handleMarkInvoiceUnpaid}
       />
 
       <GenerateInvoiceModal

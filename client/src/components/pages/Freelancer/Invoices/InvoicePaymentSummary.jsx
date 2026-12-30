@@ -9,7 +9,7 @@ import { RequirePermission } from "@/hooks/usePermission";
 import { InvoiceDetailRow } from "./InvoiceDetailRow";
 import { formatInvoiceDateTime } from "./invoiceFormatters";
 
-export function InvoicePaymentSummary({ invoicePayment, onUndoPayment }) {
+export function InvoicePaymentSummary({ invoicePayment, onMarkAsUnpaid }) {
   const invoiceTranslations = useTranslations("freelanceInvoices");
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
@@ -25,7 +25,7 @@ export function InvoicePaymentSummary({ invoicePayment, onUndoPayment }) {
               size="sm"
               variant="bordered"
               className="border border-border text-foreground hover:bg-muted transition-colors"
-              onPress={onUndoPayment}
+              onPress={onMarkAsUnpaid}
             >
               {invoiceTranslations("payment.undoButton")}
             </Button>
