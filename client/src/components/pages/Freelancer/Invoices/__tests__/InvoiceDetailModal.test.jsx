@@ -223,7 +223,7 @@ describe("InvoiceDetailModal", () => {
     expect(onMarkAsPaid).toHaveBeenCalledTimes(1);
   });
 
-  it("offers to mark as unpaid only invoices that were not paid over Lightning", () => {
+  it("offers to mark as unpaid only invoices that were not paid through the Lightning node", () => {
     const onMarkAsUnpaid = jest.fn();
     const { rerender } = render(
       <InvoiceDetailModal
