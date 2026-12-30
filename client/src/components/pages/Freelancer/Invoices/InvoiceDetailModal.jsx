@@ -79,14 +79,14 @@ function LightningPaymentDetails({ invoice }) {
 
   return (
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
-          <LightningInvoiceExpiryStatus invoice={invoice} />
-        </div>
-        <CopyButton value={invoice.bolt11} label={invoiceTranslations("copyButton")} size="sm" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("lightningDetails")}</p>
+        <LightningInvoiceExpiryStatus invoice={invoice} />
       </div>
       <p className="text-xs font-mono bg-gray-100 rounded p-2 break-all">{invoice.bolt11}</p>
+      <div className="flex justify-end">
+        <CopyButton value={invoice.bolt11} label={invoiceTranslations("copyButton")} size="sm" />
+      </div>
     </div>
   );
 }
@@ -222,10 +222,10 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
             </>
           )}
         </ModalBody>
-        <ModalFooter className="flex flex-wrap justify-start">
+        <ModalFooter className="flex flex-wrap justify-between">
           <Button
             color="primary"
-            className="bg-green-800"
+            className="px-3 text-xs sm:px-4 sm:text-sm bg-green-800"
             onPress={handlePrintInvoice}
             isDisabled={isLoading || !invoice}
           >
@@ -236,7 +236,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
               <Button
                 variant="bordered"
                 type="button"
-                className="border border-border text-foreground hover:bg-muted transition-colors"
+                className="px-3 text-xs sm:px-4 sm:text-sm border border-border text-foreground hover:bg-muted transition-colors"
                 onPress={onMarkAsPaid}
               >
                 {invoiceTranslations("markPaid.openButton")}
@@ -246,7 +246,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
           <Button
             variant="bordered"
             type="button"
-            className="ml-auto px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="grow sm:grow-0 sm:ml-auto px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             onPress={onClose}
           >
             {invoiceTranslations("close")}

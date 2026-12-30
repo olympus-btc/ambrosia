@@ -17,21 +17,7 @@ export function InvoicePaymentSummary({ invoicePayment, onMarkAsUnpaid }) {
 
   return (
     <div className="rounded-lg border border-gray-200 p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-green-900">{invoiceTranslations("payment.title")}</p>
-        {invoicePayment.canBeUndone && (
-          <RequirePermission allOf={["invoices_pay"]}>
-            <Button
-              size="sm"
-              variant="bordered"
-              className="border border-border text-foreground hover:bg-muted transition-colors"
-              onPress={onMarkAsUnpaid}
-            >
-              {invoiceTranslations("payment.undoButton")}
-            </Button>
-          </RequirePermission>
-        )}
-      </div>
+      <p className="text-sm font-semibold text-green-900">{invoiceTranslations("payment.title")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <InvoiceDetailRow
           label={invoiceTranslations("payment.method")}
@@ -48,6 +34,20 @@ export function InvoicePaymentSummary({ invoicePayment, onMarkAsUnpaid }) {
           />
         )}
       </div>
+      {invoicePayment.canBeUndone && (
+        <RequirePermission allOf={["invoices_pay"]}>
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="bordered"
+              className="border border-border text-foreground hover:bg-muted transition-colors"
+              onPress={onMarkAsUnpaid}
+            >
+              {invoiceTranslations("payment.undoButton")}
+            </Button>
+          </div>
+        </RequirePermission>
+      )}
     </div>
   );
 }
