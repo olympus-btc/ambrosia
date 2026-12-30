@@ -246,7 +246,7 @@ export function InvoiceDetailModal({ invoice, isLoading, isOpen, onClose, onMark
           <Button
             variant="bordered"
             type="button"
-            className="grow sm:grow-0 sm:ml-auto px-6 py-2 border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="max-sm:nth-3:grow sm:ml-auto px-6 py-2 text-xs sm:text-sm border border-border text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             onPress={onClose}
           >
             {invoiceTranslations("close")}
