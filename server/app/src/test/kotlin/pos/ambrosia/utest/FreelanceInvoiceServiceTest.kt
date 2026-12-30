@@ -25,8 +25,8 @@ import pos.ambrosia.db.tables.TimeEntryEntity
 import pos.ambrosia.models.Config
 import pos.ambrosia.models.CreateFreelanceInvoiceRequest
 import pos.ambrosia.models.FreelanceInvoicePayoutSnapshot
+import pos.ambrosia.models.MarkFreelanceInvoicePaidRequest
 import pos.ambrosia.models.PayFreelanceInvoiceRequest
-import pos.ambrosia.models.RegisterManualInvoicePaymentRequest
 import pos.ambrosia.models.TicketDateFormat
 import pos.ambrosia.models.phoenix.IncomingPayment
 import pos.ambrosia.services.ConfigService
@@ -577,15 +577,15 @@ class FreelanceInvoiceServiceTest {
     }
 
     @Test
-    fun `registers a manual payment with the chosen method for a bank invoice`() {
+    fun `marks a bank invoice as paid with the selected method`() {
         val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
         val invoiceId = createInvoice(paymentMethod = "bank")
 
         val paidInvoice =
             runBlocking {
-                freelanceInvoiceService.registerManualPayment(
+                freelanceInvoiceService.markFreelanceInvoicePaid(
                     invoiceId,
-                    RegisterManualInvoicePaymentRequest(cashMethodId, transactionId = "  receipt-7  "),
+                    MarkFreelanceInvoicePaidRequest(cashMethodId, transactionId = "  receipt-7  "),
                 )
             }
 
@@ -605,7 +605,7 @@ class FreelanceInvoiceServiceTest {
             val invoiceId = createInvoice(paymentMethod = "bank", hourlyRateCents = totalCents)
             val paidInvoice =
                 runBlocking {
-                    freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                    freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
                 }
 
             assertEquals(totalCents, paidInvoice.totalCents)
@@ -614,14 +614,14 @@ class FreelanceInvoiceServiceTest {
     }
 
     @Test
-    fun `registers a manual payment for a lightning invoice the node has not received`() {
+    fun `marks a lightning invoice as paid when the node has not received it`() {
         val bankTransferMethodId = ExposedTestDb.seedPaymentMethod("Bank Transfer")
         val unpaidInvoiceService = invoiceServiceWith(FakeLightningBackend("unpaid-hash", incomingPaymentIsPaid = false))
         val invoiceId = createInvoice(paymentMethod = "lightning", invoiceService = unpaidInvoiceService)
 
         val paidInvoice =
             runBlocking {
-                unpaidInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(bankTransferMethodId))
+                unpaidInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(bankTransferMethodId))
             }
 
         val invoicePayment = assertNotNull(paidInvoice.payment)
@@ -640,7 +640,7 @@ class FreelanceInvoiceServiceTest {
 
         val paidInvoice =
             runBlocking {
-                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
             }
 
         val invoicePayment = assertNotNull(paidInvoice.payment)
@@ -651,12 +651,12 @@ class FreelanceInvoiceServiceTest {
             assertEquals("freelance-payment-hash", recordedPayment.paymentHash)
             assertEquals(25_000, recordedPayment.satoshiAmount)
         }
-        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.undoManualPayment(invoiceId) }
+        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.markFreelanceInvoiceUnpaid(invoiceId) }
         assertEquals("paid", freelanceInvoiceService.getFreelanceInvoiceById(invoiceId)?.status)
     }
 
     @Test
-    fun `registers a manual payment when the lightning node fails`() {
+    fun `marks an invoice as paid when the lightning node fails`() {
         val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
         val failingInvoiceService =
             invoiceServiceWith(lightningBackendWithLookup { throw PhoenixServiceException("Node is down") })
@@ -664,7 +664,7 @@ class FreelanceInvoiceServiceTest {
 
         val paidInvoice =
             runBlocking {
-                failingInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                failingInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
             }
 
         assertEquals("paid", paidInvoice.status)
@@ -672,52 +672,52 @@ class FreelanceInvoiceServiceTest {
     }
 
     @Test
-    fun `registers a manual payment when the lightning node does not answer`() =
+    fun `marks an invoice as paid when the lightning node does not answer`() =
         runTest {
             val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
             val silentInvoiceService = invoiceServiceWith(lightningBackendWithLookup { awaitCancellation() })
             val invoiceId = createInvoice(paymentMethod = "lightning", invoiceService = silentInvoiceService)
 
             val paidInvoice =
-                silentInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                silentInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
 
             assertEquals("paid", paidInvoice.status)
         }
 
     @Test
-    fun `rejects a manual payment for a paid invoice or an unknown method`() {
+    fun `rejects marking as paid a paid invoice or with an unknown method`() {
         val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
         val invoiceId = createInvoice(paymentMethod = "bank")
 
         assertFailsWith<ResourceNotFoundException> {
             runBlocking {
-                freelanceInvoiceService.registerManualPayment(
+                freelanceInvoiceService.markFreelanceInvoicePaid(
                     invoiceId,
-                    RegisterManualInvoicePaymentRequest(UUID.randomUUID().toString()),
+                    MarkFreelanceInvoicePaidRequest(UUID.randomUUID().toString()),
                 )
             }
         }
         runBlocking {
-            freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
         }
         assertFailsWith<InvalidTimeEntryException> {
             runBlocking {
-                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
             }
         }
         assertEquals(listOf("Cash"), paymentMethodNamesForInvoice(invoiceId))
     }
 
     @Test
-    fun `undoes a manual payment and lets the invoice be paid again`() {
+    fun `marks an invoice as unpaid and lets it be paid again`() {
         val cashMethodId = ExposedTestDb.seedPaymentMethod("Cash")
         val invoiceId = createInvoice(paymentMethod = "bank")
-        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.undoManualPayment(invoiceId) }
+        assertFailsWith<InvalidTimeEntryException> { freelanceInvoiceService.markFreelanceInvoiceUnpaid(invoiceId) }
         runBlocking {
-            freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+            freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
         }
 
-        val unpaidInvoice = freelanceInvoiceService.undoManualPayment(invoiceId)
+        val unpaidInvoice = freelanceInvoiceService.markFreelanceInvoiceUnpaid(invoiceId)
 
         assertEquals("generated", unpaidInvoice.status)
         assertNull(unpaidInvoice.payment)
@@ -726,7 +726,7 @@ class FreelanceInvoiceServiceTest {
 
         val paidAgainInvoice =
             runBlocking {
-                freelanceInvoiceService.registerManualPayment(invoiceId, RegisterManualInvoicePaymentRequest(cashMethodId))
+                freelanceInvoiceService.markFreelanceInvoicePaid(invoiceId, MarkFreelanceInvoicePaidRequest(cashMethodId))
             }
         assertEquals("paid", paidAgainInvoice.status)
     }
