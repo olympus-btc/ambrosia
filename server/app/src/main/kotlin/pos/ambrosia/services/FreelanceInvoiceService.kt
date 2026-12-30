@@ -151,7 +151,7 @@ class FreelanceInvoiceService(
             }
             val freelancePayments = findFreelancePayments(freelanceInvoice)
             if (!canUndoPayments(freelancePayments)) {
-                throw InvalidTimeEntryException("Invoices paid over Lightning cannot be marked as unpaid")
+                throw InvalidTimeEntryException("Invoices paid through the Lightning node cannot be marked as unpaid")
             }
 
             InvoicePaymentsTable.deleteWhere { invoiceId eq freelanceInvoice.id }
