@@ -103,6 +103,7 @@ class UsersService(
                         roleId = row[UsersTable.roleId]?.value?.toString(),
                         email = SecretsCipher.decryptOrNull(row[UsersTable.email], fieldEncryptionKey),
                         phone = SecretsCipher.decryptOrNull(row[UsersTable.phone], fieldEncryptionKey),
+                        isAdmin = row.getOrNull(RolesTable.isAdmin) ?: false,
                     )
                 }
         }
