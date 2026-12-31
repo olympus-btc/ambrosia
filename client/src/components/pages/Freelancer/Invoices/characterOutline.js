@@ -4,21 +4,21 @@ const OUTLINE_TOLERANCE = 0.02;
 const OUTLINE_DECIMALS = 2;
 
 function drawCharacterCoverage({ character, width, height, fontSize, color }) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width * OUTLINE_RESOLUTION_SCALE);
-  canvas.height = height * OUTLINE_RESOLUTION_SCALE;
+  const bolt11CharacterCanvas = document.createElement("canvas");
+  bolt11CharacterCanvas.width = Math.ceil(width * OUTLINE_RESOLUTION_SCALE);
+  bolt11CharacterCanvas.height = height * OUTLINE_RESOLUTION_SCALE;
 
-  const canvasContext = canvas.getContext("2d");
+  const canvasContext = bolt11CharacterCanvas.getContext("2d");
   canvasContext.scale(OUTLINE_RESOLUTION_SCALE, OUTLINE_RESOLUTION_SCALE);
   canvasContext.font = `${fontSize}px monospace`;
   canvasContext.fillStyle = color;
   canvasContext.textBaseline = "middle";
   canvasContext.fillText(character, 0, height / 2);
 
-  const { data } = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+  const { data: bolt11CharacterPixels } = canvasContext.getImageData(0, 0, bolt11CharacterCanvas.width, bolt11CharacterCanvas.height);
   return (column, row) => {
-    const isInsideCanvas = column >= 0 && row >= 0 && column < canvas.width && row < canvas.height;
-    return (isInsideCanvas ? data[(row * canvas.width + column) * 4 + 3] : 0) - COVERAGE_THRESHOLD;
+    const isInsideCanvas = column >= 0 && row >= 0 && column < bolt11CharacterCanvas.width && row < bolt11CharacterCanvas.height;
+    return (isInsideCanvas ? bolt11CharacterPixels[(row * bolt11CharacterCanvas.width + column) * 4 + 3] : 0) - COVERAGE_THRESHOLD;
   };
 }
 
