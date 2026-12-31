@@ -37,7 +37,11 @@ const freelanceInvoicesEn = {
     swift: "SWIFT",
     iban: "IBAN",
     document: {
-      lightningCopyHint: "To copy, triple-click the box and press Ctrl+C (⌘C on Mac).",
+      lightningCopyInstructions: "To copy this invoice",
+      lightningDesktopLabel: "Desktop",
+      lightningDesktopCopyHint: "triple-click the box and press Ctrl+C (⌘C on Mac).",
+      lightningMobileLabel: "Mobile",
+      lightningMobileCopyHint: "touch and hold the box, drag the handles to cover it all, and tap Copy.",
       invoiceTitle: "Invoice",
       businessFallbackName: "Business",
       lineItems: "Line items",

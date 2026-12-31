@@ -114,6 +114,16 @@ function buildLightningValidUntilMarkup(invoice, documentTranslations) {
   return `<p style="color:#374151;font-size:13px;margin:0 0 10px;"><strong>${escapeHtml(documentTranslations.lightningValidUntil)}:</strong> ${escapeHtml(formatLightningInvoiceExpiresAt(invoice.lightningInvoiceExpiresAt))}</p>`;
 }
 
+function buildLightningCopyInstructionsMarkup(documentTranslations) {
+  return `
+    <div style="color:#6b7280;font-size:12px;margin-top:16px;max-width:78%;">
+      <p style="margin:0;">${escapeHtml(documentTranslations.lightningCopyInstructions)}:</p>
+      <p style="margin:4px 0 0;"><strong>${escapeHtml(documentTranslations.lightningDesktopLabel)}:</strong> ${escapeHtml(documentTranslations.lightningDesktopCopyHint)}</p>
+      <p style="margin:4px 0 0;"><strong>${escapeHtml(documentTranslations.lightningMobileLabel)}:</strong> ${escapeHtml(documentTranslations.lightningMobileCopyHint)}</p>
+    </div>
+  `;
+}
+
 function buildLightningInstructionsMarkup(invoice, documentTranslations) {
   if (!invoice?.bolt11) return "";
 
@@ -126,7 +136,7 @@ function buildLightningInstructionsMarkup(invoice, documentTranslations) {
           <div style="background:#f3f4f6;border-radius:6px;">
             ${buildLightningInvoiceCopyAreaMarkup(invoice.bolt11, escapeHtml)}
           </div>
-          <p style="color:#6b7280;font-size:12px;margin:16px 0 0;">${escapeHtml(documentTranslations.lightningCopyHint)}</p>
+          ${buildLightningCopyInstructionsMarkup(documentTranslations)}
         </div>
         ${buildLightningQrCodeMarkup(invoice.bolt11)}
       </div>
