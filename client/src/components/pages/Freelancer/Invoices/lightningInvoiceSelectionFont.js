@@ -1,11 +1,15 @@
 export const LIGHTNING_INVOICE_SELECTION_FONT_FAMILY = "LightningInvoiceSelectionLayer";
 
+export const SELECTION_FONT_SIZE = 64;
+export const SELECTION_LINE_HEIGHT = 72;
+
 const SELECTABLE_CHARACTER_RANGES = [["0", "9"], ["A", "Z"], ["a", "z"]];
-const NARROW_ADVANCE_IN_EM = 1 / 8;
-const NARROW_CHARACTER_WIDTH_STEP = 1 / 32;
-const MAXIMUM_GLYPH_COORDINATE = 32000;
-const MAXIMUM_UNITS_PER_EM = 16384;
-const MINIMUM_UNITS_PER_EM = 16;
+const NARROW_CHARACTER_WIDTH = 8;
+const MAXIMUM_WIDE_CHARACTER_WIDTH = 2000;
+const UNITS_PER_EM = 1024;
+const UNITS_PER_PIXEL = UNITS_PER_EM / SELECTION_FONT_SIZE;
+const ASCENT = 56 * UNITS_PER_PIXEL;
+const DESCENT = 16 * UNITS_PER_PIXEL;
 const ON_CURVE_POINT = 1;
 const OFF_CURVE_CONTROL_POINT = 0;
 
@@ -51,22 +55,28 @@ function calculateTableChecksum(bytes) {
   return checksum;
 }
 
-function buildCurvedSelectionGlyph(width, ascent, descent) {
+function buildCurvedSelectionGlyph(width) {
   const curveReach = Math.round(width / 2);
   return padToFourBytes([
-    ...int16(1), ...int16(0), ...int16(-descent), ...int16(curveReach), ...int16(ascent),
+    ...int16(1), ...int16(0), ...int16(-DESCENT), ...int16(curveReach), ...int16(ASCENT),
     ...uint16(2), ...uint16(0), ON_CURVE_POINT, ON_CURVE_POINT, OFF_CURVE_CONTROL_POINT,
     ...int16(0), ...int16(0), ...int16(width),
-    ...int16(-descent), ...int16(ascent + descent), ...int16(-ascent),
+    ...int16(-DESCENT), ...int16(ASCENT + DESCENT), ...int16(-ASCENT),
   ]);
 }
 
-function buildCharacterToGlyphTable(narrowGlyphIdByCharacter) {
-  const segments = SELECTABLE_CHARACTER_RANGES.map(([firstCharacter, lastCharacter]) => ({
-    startCode: firstCharacter.charCodeAt(0),
-    endCode: lastCharacter.charCodeAt(0),
-    glyphIdDelta: (narrowGlyphIdByCharacter.get(firstCharacter) - firstCharacter.charCodeAt(0)) & 0xffff,
-  }));
+function buildCharacterToGlyphTable(glyphIdByCharacter) {
+  const segments = [];
+  glyphIdByCharacter.forEach((glyphId, character) => {
+    const characterCode = character.charCodeAt(0);
+    const glyphIdDelta = (glyphId - characterCode) & 0xffff;
+    const previousSegment = segments[segments.length - 1];
+    if (previousSegment?.endCode === characterCode - 1 && previousSegment.glyphIdDelta === glyphIdDelta) {
+      previousSegment.endCode = characterCode;
+    } else {
+      segments.push({ startCode: characterCode, endCode: characterCode, glyphIdDelta });
+    }
+  });
   segments.push({ startCode: 0xffff, endCode: 0xffff, glyphIdDelta: 1 });
   const segmentCount = segments.length;
   const entrySelector = Math.floor(Math.log2(segmentCount));
@@ -182,51 +192,29 @@ function assembleFontFile(tablesByTag) {
   ]);
 }
 
-export function calculateLightningInvoiceSelectionFontMetrics({
-  characterCount,
-  selectableWidth,
-  selectableHeight,
-  edgeCharacterWidth,
-}) {
-  const middleCharacterCount = edgeCharacterWidth > 0 ? Math.max(characterCount - 2, 1) : characterCount;
-  const idealNarrowCharacterWidth = (selectableWidth - edgeCharacterWidth * 2) / middleCharacterCount;
-  const narrowCharacterWidth = idealNarrowCharacterWidth >= NARROW_CHARACTER_WIDTH_STEP
-    ? Math.floor(idealNarrowCharacterWidth / NARROW_CHARACTER_WIDTH_STEP) * NARROW_CHARACTER_WIDTH_STEP
-    : 2 ** Math.floor(Math.log2(idealNarrowCharacterWidth));
-  const fontSize = narrowCharacterWidth / NARROW_ADVANCE_IN_EM;
-  const wideCharacterWidth = (selectableWidth - narrowCharacterWidth * middleCharacterCount) / 2;
-  const largestExtentInEm = Math.max(selectableHeight, wideCharacterWidth) / fontSize;
-  const unitsPerEm = Math.min(
-    MAXIMUM_UNITS_PER_EM,
-    Math.max(MINIMUM_UNITS_PER_EM, 2 ** Math.floor(Math.log2(MAXIMUM_GLYPH_COORDINATE / largestExtentInEm))),
-  );
-  const halfHeightInUnits = Math.round((selectableHeight / 2 / fontSize) * unitsPerEm);
+export function calculateSelectionLineMetrics({ characterCount, selectableWidth, edgeCharacterWidth }) {
+  if (edgeCharacterWidth === 0) {
+    return { wideCharacterWidth: NARROW_CHARACTER_WIDTH, lineWidth: characterCount * NARROW_CHARACTER_WIDTH };
+  }
 
-  return {
-    fontSize,
-    unitsPerEm,
-    narrowAdvance: unitsPerEm * NARROW_ADVANCE_IN_EM,
-    wideAdvance: Math.round((wideCharacterWidth / fontSize) * unitsPerEm),
-    ascent: halfHeightInUnits,
-    descent: halfHeightInUnits,
-  };
+  const middleCharactersWidth = Math.max(characterCount - 2, 1) * NARROW_CHARACTER_WIDTH;
+  const wideCharacterWidth = Math.min(
+    MAXIMUM_WIDE_CHARACTER_WIDTH,
+    Math.round((edgeCharacterWidth * middleCharactersWidth) / (selectableWidth - edgeCharacterWidth * 2)),
+  );
+  return { wideCharacterWidth, lineWidth: middleCharactersWidth + wideCharacterWidth * 2 };
 }
 
-export function buildLightningInvoiceSelectionFont({
-  unitsPerEm,
-  narrowAdvance,
-  wideAdvance,
-  ascent,
-  descent,
-  widensEdgeCharacters,
-}) {
+export function buildLightningInvoiceSelectionFont({ wideCharacterWidth, widensEdgeCharacters, outlineWidthRatio = 1 }) {
   const characters = listSelectableCharacters();
   const narrowGlyphIdByCharacter = new Map(characters.map((character, index) => [character, 1 + index]));
   const wideGlyphIdByCharacter = new Map(characters.map((character, index) => [character, 1 + characters.length + index]));
   const glyphCount = 1 + characters.length * 2;
+  const narrowAdvance = NARROW_CHARACTER_WIDTH * UNITS_PER_PIXEL;
+  const wideAdvance = wideCharacterWidth * UNITS_PER_PIXEL;
   const largestAdvance = Math.max(narrowAdvance, wideAdvance);
-  const narrowGlyph = buildCurvedSelectionGlyph(narrowAdvance, ascent, descent);
-  const wideGlyph = buildCurvedSelectionGlyph(wideAdvance, ascent, descent);
+  const narrowGlyph = buildCurvedSelectionGlyph(Math.round(narrowAdvance * outlineWidthRatio));
+  const wideGlyph = buildCurvedSelectionGlyph(Math.round(wideAdvance * outlineWidthRatio));
   const glyphs = [[], ...characters.map(() => narrowGlyph), ...characters.map(() => wideGlyph)];
   const glyphOffsets = [0];
   glyphs.forEach((glyph) => glyphOffsets.push(glyphOffsets[glyphOffsets.length - 1] + glyph.length));
@@ -241,18 +229,18 @@ export function buildLightningInvoiceSelectionFont({
       ...uint16(1), ...int16(narrowAdvance), ...uint16(400), ...uint16(5), ...uint16(0),
       ...new Array(11).fill(0).flatMap(() => int16(0)),
       ...new Array(10).fill(0), ...new Array(4).fill(0).flatMap(() => uint32(0)), ...tagBytes("NONE"),
-      ...uint16(0x40), ...uint16(0x30), ...uint16(0x7a), ...int16(ascent), ...int16(-descent), ...int16(0),
-      ...uint16(ascent), ...uint16(descent), ...uint32(1), ...uint32(0),
+      ...uint16(0x40), ...uint16(0x30), ...uint16(0x7a), ...int16(ASCENT), ...int16(-DESCENT), ...int16(0),
+      ...uint16(ASCENT), ...uint16(DESCENT), ...uint32(1), ...uint32(0),
     ],
     cmap: buildCharacterToGlyphTable(narrowGlyphIdByCharacter),
     glyf: glyphs.flat(),
     head: [
-      ...uint32(0x00010000), ...uint32(0x00010000), ...uint32(0), ...uint32(0x5f0f3cf5), ...uint16(0), ...uint16(unitsPerEm),
-      ...new Array(16).fill(0), ...int16(0), ...int16(-descent), ...int16(largestAdvance), ...int16(ascent),
+      ...uint32(0x00010000), ...uint32(0x00010000), ...uint32(0), ...uint32(0x5f0f3cf5), ...uint16(0), ...uint16(UNITS_PER_EM),
+      ...new Array(16).fill(0), ...int16(0), ...int16(-DESCENT), ...int16(largestAdvance), ...int16(ASCENT),
       ...uint16(0), ...uint16(8), ...int16(2), ...int16(1), ...int16(0),
     ],
     hhea: [
-      ...uint32(0x00010000), ...int16(ascent), ...int16(-descent), ...int16(0), ...uint16(largestAdvance),
+      ...uint32(0x00010000), ...int16(ASCENT), ...int16(-DESCENT), ...int16(0), ...uint16(largestAdvance),
       ...int16(0), ...int16(0), ...int16(largestAdvance), ...int16(1), ...int16(0), ...int16(0),
       ...new Array(4).fill(0).flatMap(() => int16(0)), ...int16(0), ...uint16(glyphCount),
     ],
