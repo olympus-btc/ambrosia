@@ -7,6 +7,11 @@ let mockOrdersForbidden = false;
 const mockPush = jest.fn();
 const mockFetchOrders = jest.fn();
 const mockFetchOrdersFiltered = jest.fn();
+const mockRefreshShiftTickets = jest.fn();
+
+jest.mock("@/hooks/turn/useTurn", () => ({
+  useTurn: () => ({ refreshShiftTickets: mockRefreshShiftTickets }),
+}));
 
 jest.mock("../../hooks/useOrders", () => ({
   useOrders: () => ({
@@ -122,6 +127,7 @@ describe("StoreOrders", () => {
     mockPush.mockClear();
     mockFetchOrders.mockReset();
     mockFetchOrdersFiltered.mockReset();
+    mockRefreshShiftTickets.mockReset();
   });
 
   it("shows the permission-blocked message instead of the list when forbidden", () => {
@@ -188,7 +194,7 @@ describe("StoreOrders", () => {
     await waitFor(() => expect(mockFetchOrders).toHaveBeenCalledTimes(1));
   });
 
-  it("re-fetches filtered orders and closes the modal when a refund completes", async () => {
+  it("re-fetches orders, refreshes shift metrics, and closes the modal after a refund", async () => {
     mockFetchOrdersFiltered.mockResolvedValue([]);
 
     render(<StoreOrders />);
@@ -201,6 +207,7 @@ describe("StoreOrders", () => {
     await waitFor(() => expect(mockFetchOrdersFiltered).toHaveBeenCalledWith(
       expect.objectContaining({ status: null }),
     ));
+    await waitFor(() => expect(mockRefreshShiftTickets).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("selected-order-2")).toBeNull();
   });
 });
