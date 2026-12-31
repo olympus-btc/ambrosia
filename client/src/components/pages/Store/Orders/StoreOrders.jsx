@@ -16,6 +16,7 @@ import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
 import { useCurrency } from "@/components/hooks/useCurrency";
 import { usePaymentMethods } from "@/components/pages/Store/Cart/hooks/usePaymentMethod";
 import { PermissionBlockedMessage } from "@/components/shared/PermissionBlockedMessage";
+import { useTurn } from "@/hooks/turn/useTurn";
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
 
 import { useOrdersFilters } from "./hooks/useOrdersFilters";
@@ -46,6 +47,7 @@ export default function StoreOrders() {
     onClearFilters,
   } = useOrdersFilters();
   const { paymentMethods } = usePaymentMethods();
+  const { refreshShiftTickets } = useTurn();
   const { formatAmount, currency } = useCurrency();
   const { currentRate } = useBitcoinPrice({ currencyAcronym: currency?.acronym });
 
@@ -61,7 +63,10 @@ export default function StoreOrders() {
   };
 
   const handleRefunded = async () => {
-    await fetchOrdersFiltered(filters);
+    await Promise.all([
+      fetchOrdersFiltered(filters),
+      refreshShiftTickets(),
+    ]);
     setShowDetails(false);
   };
 
