@@ -77,6 +77,9 @@ export default function PinLogin() {
             avatar: user.name.slice(0, 2),
           })),
         );
+        if (publicUsers.length === 1) {
+          setSelectedUser(publicUsers[0].id);
+        }
       } catch {
         addToast({
           title: pinLoginTranslations("errorMessages.loadEmployeesTitle"),
@@ -133,7 +136,7 @@ export default function PinLogin() {
         color: "success",
       });
       setPin("");
-      setSelectedUser("");
+      setSelectedUser(employees.length === 1 ? employees[0].id : "");
       setLockedUntil(null);
       localStorage.removeItem("pinLockoutUntil");
       if (isPinDeprecated) {
