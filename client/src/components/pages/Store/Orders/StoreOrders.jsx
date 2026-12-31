@@ -15,6 +15,7 @@ import { useTranslations } from "next-intl";
 import { useBitcoinPrice } from "@/components/hooks/useBitcoinPrice";
 import { useCurrency } from "@/components/hooks/useCurrency";
 import { usePaymentMethods } from "@/components/pages/Store/Cart/hooks/usePaymentMethod";
+import { classifyPaymentMethod, PAYMENT_METHODS } from "@/components/pages/Store/Cart/utils/paymentMethods";
 import { PermissionBlockedMessage } from "@/components/shared/PermissionBlockedMessage";
 import { useTurn } from "@/hooks/turn/useTurn";
 import { useHeroUILabels } from "@/hooks/useHeroUILabels";
@@ -47,7 +48,7 @@ export default function StoreOrders() {
     onClearFilters,
   } = useOrdersFilters();
   const { paymentMethods } = usePaymentMethods();
-  const { refreshShiftTickets } = useTurn();
+  const { refreshShiftTickets, refundedCashTotal } = useTurn();
   const { formatAmount, currency } = useCurrency();
   const { currentRate } = useBitcoinPrice({ currencyAcronym: currency?.acronym });
 
@@ -63,9 +64,19 @@ export default function StoreOrders() {
   };
 
   const handleRefunded = async () => {
+    const isCashRefund = classifyPaymentMethod(selectedOrder?.paymentMethod) === PAYMENT_METHODS.CASH;
+    const cashRefundAmount = Math.max(
+      0,
+      (selectedOrder?.total ?? 0) - (selectedOrder?.discountAmount ?? 0),
+    );
+    const minimumCashRefundTotal = (refundedCashTotal ?? 0) + cashRefundAmount;
+    const shiftMetricsRefresh = isCashRefund && cashRefundAmount > 0
+      ? refreshShiftTickets({ minimumCashRefundTotal })
+      : refreshShiftTickets();
+
     await Promise.all([
       fetchOrdersFiltered(filters),
-      refreshShiftTickets(),
+      shiftMetricsRefresh,
     ]);
     setShowDetails(false);
   };

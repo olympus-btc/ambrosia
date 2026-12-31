@@ -23,7 +23,7 @@ export function useShiftTicketMetrics(openShiftData) {
   const latestMetricsRequestIdRef = useRef(0);
   const latestTotalTicketsRef = useRef(0);
 
-  const fetchShiftMetrics = useCallback(async ({ minimumTicketCount } = {}) => {
+  const fetchShiftMetrics = useCallback(async ({ minimumTicketCount, minimumCashRefundTotal } = {}) => {
     if (!openShiftData?.shiftDate || !openShiftData?.startTime) return;
 
     const metricsRequestId = latestMetricsRequestIdRef.current + 1;
@@ -45,10 +45,15 @@ export function useShiftTicketMetrics(openShiftData) {
       if (metricsRequestId !== latestMetricsRequestIdRef.current) return;
 
       const requiredTicketCount = minimumTicketCount ?? 0;
+      const requiredCashRefundTotal = minimumCashRefundTotal ?? 0;
       let staleBreakdownRetryCount = 0;
+      const breakdownIsBehindRequestedMetrics = () => (
+        (openShiftBreakdown?.totalTickets ?? 0) < requiredTicketCount
+        || (openShiftBreakdown?.cashRefunds ?? 0) < requiredCashRefundTotal
+      );
 
       while (
-        (openShiftBreakdown?.totalTickets ?? 0) < requiredTicketCount
+        breakdownIsBehindRequestedMetrics()
         && staleBreakdownRetryCount < MAX_STALE_BREAKDOWN_RETRIES
       ) {
         await new Promise((resolveRetryDelay) => setTimeout(resolveRetryDelay, METRICS_RETRY_DELAY_MS));
@@ -60,7 +65,7 @@ export function useShiftTicketMetrics(openShiftData) {
         staleBreakdownRetryCount += 1;
       }
 
-      if ((openShiftBreakdown?.totalTickets ?? 0) < requiredTicketCount) {
+      if (breakdownIsBehindRequestedMetrics()) {
         setMetricsRefreshFailed(true);
         return;
       }
