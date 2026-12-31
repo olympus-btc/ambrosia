@@ -119,6 +119,48 @@ describe("useShiftTicketMetrics", () => {
     expect(result.current.metricsRefreshFailed).toBe(true);
   });
 
+  it("retries stale cash refund breakdowns until the updated refund total arrives", async () => {
+    const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, cashRefunds: 2 };
+    const breakdownResponses = [
+      startingBreakdown,
+      startingBreakdown,
+      startingBreakdown,
+      startingBreakdown,
+      { ...startingBreakdown, cashRefunds: 3 },
+    ];
+    getOpenShiftBreakdown.mockImplementation(() => Promise.resolve(breakdownResponses.shift()));
+
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.refresh({ minimumCashRefundTotal: 3 });
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(5);
+    expect(result.current.refundedCashTotal).toBe(3);
+    expect(result.current.metricsRefreshFailed).toBe(false);
+  });
+
+  it("marks refund metrics outdated after all stale breakdown retries are exhausted", async () => {
+    const startingBreakdown = { ...OPEN_SHIFT_BREAKDOWN, cashRefunds: 2 };
+    const breakdownResponses = Array(5).fill(startingBreakdown);
+    getOpenShiftBreakdown.mockImplementation(() => Promise.resolve(breakdownResponses.shift()));
+
+    const { result } = renderHook(() => useShiftTicketMetrics(OPEN_SHIFT_DATA));
+
+    await waitFor(() => expect(result.current.ticketsLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.refresh({ minimumCashRefundTotal: 3 });
+    });
+
+    expect(getOpenShiftBreakdown).toHaveBeenCalledTimes(5);
+    expect(result.current.refundedCashTotal).toBe(2);
+    expect(result.current.metricsRefreshFailed).toBe(true);
+  });
+
   it("sets both loading aliases while the breakdown request is pending", async () => {
     const pendingBreakdown = createDeferredPromise();
     getOpenShiftBreakdown.mockReturnValueOnce(pendingBreakdown.promise);
