@@ -1,21 +1,17 @@
 import {
+  SELECTION_FONT_SIZE,
+  SELECTION_LINE_HEIGHT,
   buildLightningInvoiceSelectionFont,
-  calculateLightningInvoiceSelectionFontMetrics,
+  calculateSelectionLineMetrics,
 } from "../lightningInvoiceSelectionFont";
 
 const visibleInvoiceWidth = 380;
 const edgeCharacterWidth = 7.3 * 5;
-const visibleCharacterWidth = 7.3;
 
-function copyAreaHeightFor(characterCount) {
-  return Math.ceil(characterCount / 52) * 18 + 20;
-}
-
-function metricsFor(characterCount, widenedEdgeCharacterWidth = edgeCharacterWidth) {
-  return calculateLightningInvoiceSelectionFontMetrics({
+function lineMetricsFor(characterCount, widenedEdgeCharacterWidth = edgeCharacterWidth) {
+  return calculateSelectionLineMetrics({
     characterCount,
     selectableWidth: visibleInvoiceWidth,
-    selectableHeight: copyAreaHeightFor(characterCount),
     edgeCharacterWidth: widenedEdgeCharacterWidth,
   });
 }
@@ -54,80 +50,86 @@ function tableContainsTag(table, tag) {
   return tableText.includes(tag);
 }
 
-describe("calculateLightningInvoiceSelectionFontMetrics", () => {
-  it.each([250, 346, 500, 712])("keeps the %i character invoice line as wide as the visible invoice with narrow characters an eighth of an em apart", (characterCount) => {
-    const metrics = metricsFor(characterCount);
-    const narrowCharacterWidth = (metrics.narrowAdvance / metrics.unitsPerEm) * metrics.fontSize;
-    const wideCharacterWidth = (metrics.wideAdvance / metrics.unitsPerEm) * metrics.fontSize;
-    const lineWidth = narrowCharacterWidth * (characterCount - 2) + wideCharacterWidth * 2;
+function advanceInPixels(fontTables, glyphId) {
+  return (fontTables.hmtx.getUint16(glyphId * 4) / fontTables.head.getUint16(18)) * SELECTION_FONT_SIZE;
+}
 
-    expect(metrics.narrowAdvance / metrics.unitsPerEm).toBe(1 / 8);
-    expect(Number.isInteger(metrics.fontSize * 4)).toBe(true);
-    expect(Math.abs(lineWidth - visibleInvoiceWidth)).toBeLessThan(1);
-    expect(wideCharacterWidth).toBeGreaterThan(visibleCharacterWidth * 4);
+describe("calculateSelectionLineMetrics", () => {
+  it.each([104, 250, 346, 500, 1199])("leaves the edges of a %i character invoice five visible columns wide once the line is stretched", (characterCount) => {
+    const { wideCharacterWidth, lineWidth } = lineMetricsFor(characterCount);
+    const horizontalScale = visibleInvoiceWidth / lineWidth;
+
+    expect(Number.isInteger(wideCharacterWidth)).toBe(true);
+    expect(lineWidth).toBe((characterCount - 2) * 8 + wideCharacterWidth * 2);
+    expect(Math.abs(wideCharacterWidth * horizontalScale - edgeCharacterWidth)).toBeLessThan(1.5);
   });
 
-  it.each([105, 250, 346, 712])("keeps the %i character invoice line within a visible column of the visible invoice when every character has the same width", (characterCount) => {
-    const metrics = metricsFor(characterCount, 0);
-    const lineWidth = (metrics.narrowAdvance / metrics.unitsPerEm) * metrics.fontSize * characterCount;
-
-    expect(lineWidth).toBeLessThanOrEqual(visibleInvoiceWidth);
-    expect(visibleInvoiceWidth - lineWidth).toBeLessThan(visibleCharacterWidth);
+  it.each([12, 346, 2000])("gives the %i characters the same whole pixel width when the edges are not widened", (characterCount) => {
+    expect(lineMetricsFor(characterCount, 0)).toEqual({ wideCharacterWidth: 8, lineWidth: characterCount * 8 });
   });
 
-  it("keeps every glyph coordinate inside the TrueType range", () => {
-    [250, 346, 712, 1500].forEach((characterCount) => {
-      const metrics = metricsFor(characterCount);
+  it("keeps the wide glyphs inside the TrueType range for very long invoices", () => {
+    const { wideCharacterWidth } = lineMetricsFor(5000);
+    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ wideCharacterWidth, widensEdgeCharacters: true }));
 
-      expect(metrics.ascent + metrics.descent).toBeLessThanOrEqual(32767);
-      expect(metrics.wideAdvance).toBeLessThanOrEqual(32767);
-    });
+    expect(fontTables.hhea.getUint16(10)).toBeLessThanOrEqual(32767);
+    expect(advanceInPixels(fontTables, fontTables.maxp.getUint16(4) - 1)).toBe(wideCharacterWidth);
   });
 });
 
 describe("buildLightningInvoiceSelectionFont", () => {
   it("builds a TrueType font whose first and last characters turn wide through contextual alternates", () => {
-    const metrics = metricsFor(346);
-    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ ...metrics, widensEdgeCharacters: true }));
+    const { wideCharacterWidth } = lineMetricsFor(346);
+    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ wideCharacterWidth, widensEdgeCharacters: true }));
     const narrowGlyphIdForL = glyphIdForCharacter(fontTables.cmap, "l");
     const narrowGlyphIdForUppercaseQ = glyphIdForCharacter(fontTables.cmap, "Q");
     const glyphCount = fontTables.maxp.getUint16(4);
-    const lastGlyphAdvance = fontTables.hmtx.getUint16((glyphCount - 1) * 4);
 
     expect(Object.keys(fontTables).sort()).toEqual(["GSUB", "OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post"]);
-    expect(fontTables.head.getUint16(18)).toBe(metrics.unitsPerEm);
     expect(narrowGlyphIdForL).toBeGreaterThan(0);
     expect(narrowGlyphIdForUppercaseQ).toBeGreaterThan(0);
-    expect(fontTables.hmtx.getUint16(narrowGlyphIdForL * 4)).toBe(metrics.narrowAdvance);
-    expect(lastGlyphAdvance).toBe(metrics.wideAdvance);
+    expect(advanceInPixels(fontTables, narrowGlyphIdForL)).toBe(8);
+    expect(advanceInPixels(fontTables, glyphCount - 1)).toBe(wideCharacterWidth);
     expect(tableContainsTag(fontTables.GSUB, "calt")).toBe(true);
+  });
+
+  it("declares the height of an ordinary font because Acrobat ignores taller ones and only selects a thin strip", () => {
+    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ wideCharacterWidth: 8, widensEdgeCharacters: false }));
+    const unitsPerEm = fontTables.head.getUint16(18);
+    const ascent = fontTables.hhea.getInt16(4) / unitsPerEm;
+    const descent = -fontTables.hhea.getInt16(6) / unitsPerEm;
+
+    expect(ascent).toBe(0.875);
+    expect(descent).toBe(0.25);
+    expect((ascent + descent) * SELECTION_FONT_SIZE).toBe(SELECTION_LINE_HEIGHT);
+  });
+
+  it("leaves out the contextual alternates when the edges are not widened so every glyph keeps its own character", () => {
+    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ wideCharacterWidth: 8, widensEdgeCharacters: false }));
+
+    expect(Object.keys(fontTables)).not.toContain("GSUB");
+    expect(glyphIdForCharacter(fontTables.cmap, "l")).toBeGreaterThan(0);
   });
 });
 
 describe("buildLightningInvoiceSelectionFont glyph shape", () => {
-  it("curves every glyph halfway across its width with a control point at the full width so iOS keeps the last character and Android highlights it whole", () => {
-    const metrics = metricsFor(346);
-    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ ...metrics, widensEdgeCharacters: true }));
-    const glyphCount = fontTables.maxp.getUint16(4);
+  it.each([
+    ["at the full width so iOS keeps the last character and Android highlights it whole", undefined, 1],
+    ["at half the width because Firefox measures the glyph by its control point", 1 / 2, 1 / 2],
+  ])("curves every glyph with a control point %s", (_, outlineWidthRatio, expectedReach) => {
+    const { wideCharacterWidth } = lineMetricsFor(346);
+    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ wideCharacterWidth, widensEdgeCharacters: true, outlineWidthRatio }));
     const narrowGlyphId = glyphIdForCharacter(fontTables.cmap, "l");
-    const wideGlyphId = glyphCount - 1;
+    const wideGlyphId = fontTables.maxp.getUint16(4) - 1;
 
-    [[narrowGlyphId, metrics.narrowAdvance], [wideGlyphId, metrics.wideAdvance]].forEach(([glyphId, advance]) => {
+    [narrowGlyphId, wideGlyphId].forEach((glyphId) => {
+      const outlineWidth = Math.round(fontTables.hmtx.getUint16(glyphId * 4) * expectedReach);
       const glyphOffset = fontTables.loca.getUint32(glyphId * 4);
       const pointFlags = [14, 15, 16].map((flagOffset) => fontTables.glyf.getUint8(glyphOffset + flagOffset));
 
-      expect(fontTables.glyf.getInt16(glyphOffset + 6)).toBe(Math.round(advance / 2));
+      expect(fontTables.glyf.getInt16(glyphOffset + 6)).toBe(Math.round(outlineWidth / 2));
       expect(pointFlags).toEqual([1, 1, 0]);
-      expect(fontTables.glyf.getInt16(glyphOffset + 21)).toBe(advance);
+      expect(fontTables.glyf.getInt16(glyphOffset + 21)).toBe(outlineWidth);
     });
-  });
-});
-
-describe("buildLightningInvoiceSelectionFont without widened edges", () => {
-  it("leaves out the contextual alternates so every glyph keeps its own character", () => {
-    const fontTables = readFontTables(buildLightningInvoiceSelectionFont({ ...metricsFor(346, 0), widensEdgeCharacters: false }));
-
-    expect(Object.keys(fontTables)).not.toContain("GSUB");
-    expect(glyphIdForCharacter(fontTables.cmap, "l")).toBeGreaterThan(0);
   });
 });

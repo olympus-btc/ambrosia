@@ -98,9 +98,12 @@ describe("InvoiceDetailModal", () => {
   });
 
   it("prints the Lightning invoice with the font that makes it selectable in the PDF", () => {
-    const canvasContext = { scale: jest.fn(), fillText: jest.fn() };
+    const canvasContext = {
+      scale: jest.fn(),
+      fillText: jest.fn(),
+      getImageData: jest.fn((left, top, width, height) => ({ data: new Uint8ClampedArray(width * height * 4) })),
+    };
     jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvasContext);
-    jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,invoice");
 
     render(
       <InvoiceDetailModal
