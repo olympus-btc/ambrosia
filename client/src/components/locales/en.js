@@ -143,6 +143,8 @@ const componentsEn = {
     cashRefunds: "Cash refunds",
     totalTickets: "Total tickets",
     byPaymentMethod: "By payment method",
+    metricsMayBeOutdated: "Shift totals may be out of date. Try refreshing them.",
+    retryMetrics: "Refresh shift totals",
     expectedTotal: "Expected total",
     difference: "Difference",
     shiftActive: "Active shift",

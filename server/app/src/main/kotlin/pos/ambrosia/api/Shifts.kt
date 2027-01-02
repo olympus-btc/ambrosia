@@ -78,6 +78,28 @@ fun Route.shifts(
             call.respond(HttpStatusCode.OK, openShift)
         }
 
+        get("/open/breakdown") {
+            val openShift = shiftService.getOpenShift(null)
+            if (openShift == null) {
+                call.respond(HttpStatusCode.NoContent)
+                return@get
+            }
+
+            val openShiftId = openShift.id
+            if (openShiftId == null) {
+                call.respond(HttpStatusCode.InternalServerError, Message("Open shift is missing an ID"))
+                return@get
+            }
+
+            val openShiftBreakdown = shiftService.getShiftBreakdown(openShiftId)
+            if (openShiftBreakdown == null) {
+                call.respond(HttpStatusCode.NotFound, "Shift not found")
+                return@get
+            }
+
+            call.respond(HttpStatusCode.OK, openShiftBreakdown)
+        }
+
         get("/{id}") {
             val id = call.parameters["id"]
             if (id == null) {

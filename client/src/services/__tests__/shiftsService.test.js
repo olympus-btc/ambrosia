@@ -4,7 +4,15 @@ jest.mock("@/lib/http", () => ({
 }));
 
 import { httpClient, parseJsonResponse } from "@/lib/http";
-import { getTurnOpen, openTurn, closeTurn, getShiftsReport, getShiftBreakdown, printShiftReport } from "@/services/shiftsService";
+import {
+  getTurnOpen,
+  getOpenShiftBreakdown,
+  openTurn,
+  closeTurn,
+  getShiftsReport,
+  getShiftBreakdown,
+  printShiftReport,
+} from "@/services/shiftsService";
 
 function makeResponse(status, ok = true) {
   return { status, ok };
@@ -19,9 +27,9 @@ describe("shiftsService", () => {
     it("returns null on 204 (no open shift)", async () => {
       httpClient.mockResolvedValue({ status: 204, ok: true });
 
-      const result = await getTurnOpen();
+      const openShiftData = await getTurnOpen();
 
-      expect(result).toBeNull();
+      expect(openShiftData).toBeNull();
       expect(parseJsonResponse).not.toHaveBeenCalled();
     });
 
@@ -30,9 +38,9 @@ describe("shiftsService", () => {
       httpClient.mockResolvedValue(makeResponse(200));
       parseJsonResponse.mockResolvedValue(shift);
 
-      const result = await getTurnOpen();
+      const openShiftData = await getTurnOpen();
 
-      expect(result).toEqual(shift);
+      expect(openShiftData).toEqual(shift);
       expect(httpClient).toHaveBeenCalledWith("/shifts/open", { skipForbiddenRedirect: true });
     });
 
@@ -40,9 +48,9 @@ describe("shiftsService", () => {
       httpClient.mockResolvedValue(makeResponse(200));
       parseJsonResponse.mockResolvedValue(null);
 
-      const result = await getTurnOpen();
+      const openShiftData = await getTurnOpen();
 
-      expect(result).toBeNull();
+      expect(openShiftData).toBeNull();
     });
 
     it("throws when response is not ok", async () => {
@@ -51,6 +59,51 @@ describe("shiftsService", () => {
       await expect(getTurnOpen()).rejects.toMatchObject({
         message: "Failed to get open shift",
         status: 500,
+      });
+    });
+  });
+
+  describe("getOpenShiftBreakdown", () => {
+    const openShiftBreakdown = {
+      totalSales: 120,
+      totalTips: 5,
+      cashSales: 80,
+      cashRefunds: 10,
+      totalTickets: 2,
+      byPaymentMethod: [{ name: "Cash", total: 80 }],
+    };
+
+    it("fetches and parses the open shift breakdown", async () => {
+      httpClient.mockResolvedValue(makeResponse(200));
+      parseJsonResponse.mockResolvedValue(openShiftBreakdown);
+
+      const shiftBreakdown = await getOpenShiftBreakdown();
+
+      expect(httpClient).toHaveBeenCalledWith("/shifts/open/breakdown", {
+        cache: "no-store",
+        skipForbiddenRedirect: true,
+      });
+      expect(parseJsonResponse).toHaveBeenCalled();
+      expect(shiftBreakdown).toEqual(openShiftBreakdown);
+    });
+
+    it("returns null when there is no open shift", async () => {
+      httpClient.mockResolvedValue(makeResponse(204));
+
+      const shiftBreakdown = await getOpenShiftBreakdown();
+
+      expect(shiftBreakdown).toBeNull();
+      expect(parseJsonResponse).not.toHaveBeenCalled();
+    });
+
+    it("throws a parsed error when the endpoint fails", async () => {
+      httpClient.mockResolvedValue({ status: 503, ok: false });
+      parseJsonResponse.mockResolvedValue({ message: "Metrics unavailable" });
+
+      await expect(getOpenShiftBreakdown()).rejects.toMatchObject({
+        message: "Failed to get open shift breakdown",
+        status: 503,
+        responseMessage: "Metrics unavailable",
       });
     });
   });
@@ -114,8 +167,8 @@ describe("shiftsService", () => {
     });
 
     it("returns the parsed response", async () => {
-      const result = await openTurn(1, 0);
-      expect(result).toEqual({ id: 5 });
+      const openedTurn = await openTurn(1, 0);
+      expect(openedTurn).toEqual({ id: 5 });
     });
   });
 
@@ -160,9 +213,9 @@ describe("shiftsService", () => {
       httpClient.mockResolvedValue(makeResponse(200));
       parseJsonResponse.mockResolvedValue({ id: 7, closed: true });
 
-      const result = await closeTurn(7, 100, 0);
+      const closedTurn = await closeTurn(7, 100, 0);
 
-      expect(result).toEqual({ id: 7, closed: true });
+      expect(closedTurn).toEqual({ id: 7, closed: true });
     });
   });
 

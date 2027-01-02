@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 jest.mock("@/hooks/auth/useAuth", () => ({
   useAuth: () => ({ user: { id: "user-1", userId: "user-1" } }),
@@ -55,7 +55,8 @@ beforeEach(() => {
 });
 
 describe("TurnProvider", () => {
-  it("forwards totalBalance, cashTotal and byPaymentMethod from useShiftTicketMetrics to a real consumer", async () => {
+  it("forwards shift metrics and the failed-refresh retry to a real consumer", async () => {
+    const refreshShiftTickets = jest.fn();
     useShiftTicketMetrics.mockReturnValue({
       totalBalance: 130,
       totalTips: 0,
@@ -63,9 +64,10 @@ describe("TurnProvider", () => {
       refundedCashTotal: 0,
       totalTickets: 11,
       byPaymentMethod: [{ name: "Cash", total: 60 }],
+      metricsRefreshFailed: true,
       ticketsLoading: false,
       breakdownLoading: false,
-      refresh: jest.fn(),
+      refresh: refreshShiftTickets,
       reset: jest.fn(),
     });
 
@@ -75,6 +77,10 @@ describe("TurnProvider", () => {
     expect(screen.getByText("+ $130.00")).toBeInTheDocument();
     expect(screen.getByText("+ $60.00")).toBeInTheDocument();
     expect(screen.getByText("cash")).toBeInTheDocument();
+    expect(screen.getByText("metricsMayBeOutdated")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "retryMetrics" }));
+    expect(refreshShiftTickets).toHaveBeenCalledTimes(1);
   });
 
   it("does not fall back to totalBalance when cashTotal differs from it", async () => {

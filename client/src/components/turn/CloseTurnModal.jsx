@@ -17,6 +17,7 @@ import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { usePrinters } from "@/components/pages/Store/hooks/usePrinter";
+import { RefreshButton } from "@/components/shared/RefreshButton";
 import { toNumberInputValue } from "@/components/utils/numberParsers";
 import { useTurn } from "@/hooks/turn/useTurn";
 import { usePaymentMethodLabel } from "@/hooks/usePaymentMethodLabel";
@@ -36,7 +37,16 @@ export function CloseTurnModal({
   const { getPaymentMethodLabel } = usePaymentMethodLabel();
 
   const {
-    totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, ticketsLoading, breakdownLoading,
+    totalBalance,
+    totalTips,
+    cashTotal,
+    refundedCashTotal,
+    totalTickets,
+    byPaymentMethod,
+    ticketsLoading,
+    breakdownLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets,
   } = useTurn();
 
   const { printerConfigs, loadingConfigs } = usePrinters();
@@ -82,6 +92,25 @@ export function CloseTurnModal({
               <AlertCircle className="w-5 h-5 text-orange-600" />
               <span className="text-deep font-medium">{reportsTranslations("close.modalQuestion")}</span>
             </div>
+
+            {metricsRefreshFailed && (
+              <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-warning-200 bg-warning-50 p-3 text-warning-800">
+                <div className="flex items-start gap-2 text-sm">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
+                  <span>{shiftTranslations("metricsMayBeOutdated")}</span>
+                </div>
+                <RefreshButton
+                  size="sm"
+                  showLabelOnMobile
+                  aria-label={shiftTranslations("retryMetrics")}
+                  title={shiftTranslations("retryMetrics")}
+                  isLoading={ticketsLoading}
+                  onPress={refreshShiftTickets}
+                >
+                  {shiftTranslations("retryMetrics")}
+                </RefreshButton>
+              </div>
+            )}
 
             <NumberInput
               label={shiftTranslations("finalAmount")}

@@ -55,6 +55,7 @@ import { useTurn } from "@/hooks/turn/useTurn";
 import { ShiftWidget } from "../ShiftWidget";
 
 const mockCloseShift = jest.fn();
+const mockRefreshShiftTickets = jest.fn();
 const mockFormatAmount = jest.fn((cents) => `$${(cents / 100).toFixed(2)}`);
 
 const SHIFT_DATA = {
@@ -70,6 +71,7 @@ function setupMocks({
   totalBalance = 250,
   totalTickets = 5,
   ticketsLoading = false,
+  metricsRefreshFailed = false,
 } = {}) {
   useTurn.mockReturnValue({
     openTurn,
@@ -78,6 +80,8 @@ function setupMocks({
     totalBalance,
     totalTickets,
     ticketsLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets: mockRefreshShiftTickets,
   });
   useCurrency.mockReturnValue({ formatAmount: mockFormatAmount });
 }
@@ -139,6 +143,15 @@ describe("ShiftWidget", () => {
     it("shows loading placeholder while tickets are loading", async () => {
       await renderExpanded({ ticketsLoading: true });
       expect(await screen.findAllByText("…")).toHaveLength(2);
+    });
+
+    it("shows stale metrics warning and retries the refresh", async () => {
+      const cashier = await renderExpanded({ metricsRefreshFailed: true });
+
+      expect(await screen.findByText("metricsMayBeOutdated")).toBeInTheDocument();
+      await cashier.click(screen.getByRole("button", { name: "retryMetrics" }));
+
+      expect(mockRefreshShiftTickets).toHaveBeenCalledTimes(1);
     });
 
     it("collapses panel when pill is clicked again", async () => {

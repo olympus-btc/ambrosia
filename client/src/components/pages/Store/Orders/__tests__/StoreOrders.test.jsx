@@ -7,6 +7,14 @@ let mockOrdersForbidden = false;
 const mockPush = jest.fn();
 const mockFetchOrders = jest.fn();
 const mockFetchOrdersFiltered = jest.fn();
+const mockRefreshShiftTickets = jest.fn();
+
+jest.mock("@/hooks/turn/useTurn", () => ({
+  useTurn: () => ({
+    refundedCashTotal: 0,
+    refreshShiftTickets: mockRefreshShiftTickets,
+  }),
+}));
 
 jest.mock("../../hooks/useOrders", () => ({
   useOrders: () => ({
@@ -116,12 +124,21 @@ describe("StoreOrders", () => {
   beforeEach(() => {
     mockOrders = [
       { id: "order-1", status: "paid", waiter: "Ana", total: 10, createdAt: "2024-01-01" },
-      { id: "order-2", status: "paid", waiter: "Luis", total: 20, createdAt: "2024-01-02" },
+      {
+        id: "order-2",
+        status: "paid",
+        waiter: "Luis",
+        paymentMethod: "Cash",
+        total: 1,
+        discountAmount: 0,
+        createdAt: "2024-01-02",
+      },
     ];
     mockOrdersForbidden = false;
     mockPush.mockClear();
     mockFetchOrders.mockReset();
     mockFetchOrdersFiltered.mockReset();
+    mockRefreshShiftTickets.mockReset();
   });
 
   it("shows the permission-blocked message instead of the list when forbidden", () => {
@@ -188,7 +205,7 @@ describe("StoreOrders", () => {
     await waitFor(() => expect(mockFetchOrders).toHaveBeenCalledTimes(1));
   });
 
-  it("re-fetches filtered orders and closes the modal when a refund completes", async () => {
+  it("re-fetches orders, refreshes shift metrics, and closes the modal after a refund", async () => {
     mockFetchOrdersFiltered.mockResolvedValue([]);
 
     render(<StoreOrders />);
@@ -201,6 +218,7 @@ describe("StoreOrders", () => {
     await waitFor(() => expect(mockFetchOrdersFiltered).toHaveBeenCalledWith(
       expect.objectContaining({ status: null }),
     ));
+    await waitFor(() => expect(mockRefreshShiftTickets).toHaveBeenCalledWith({ minimumCashRefundTotal: 1 }));
     expect(screen.queryByText("selected-order-2")).toBeNull();
   });
 });

@@ -22,9 +22,11 @@ export function TurnProvider({ children }) {
     refundedCashTotal,
     totalTickets,
     byPaymentMethod,
+    metricsRefreshFailed,
     ticketsLoading,
     breakdownLoading,
     refresh: refreshShiftTickets,
+    refreshAfterCheckout: refreshShiftTicketsAfterCheckout,
     reset: resetTicketMetrics,
   } = useShiftTicketMetrics(openShiftData);
 
@@ -96,15 +98,17 @@ export function TurnProvider({ children }) {
       refundedCashTotal,
       totalTickets,
       byPaymentMethod,
+      metricsRefreshFailed,
       ticketsLoading,
       breakdownLoading,
       refreshShiftTickets,
+      refreshShiftTicketsAfterCheckout,
     }),
     [
       openTurnId, openShiftData, loading, error,
       updateTurn, refreshTurn, loadOpenTurn, openShift, closeShift,
-      totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, ticketsLoading, breakdownLoading,
-      refreshShiftTickets,
+      totalBalance, totalTips, cashTotal, refundedCashTotal, totalTickets, byPaymentMethod, metricsRefreshFailed, ticketsLoading, breakdownLoading,
+      refreshShiftTickets, refreshShiftTicketsAfterCheckout,
     ],
   );
 

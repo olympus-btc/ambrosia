@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 
 import { Button, Card, CardBody, addToast } from "@heroui/react";
-import { Clock, X } from "lucide-react";
+import { AlertCircle, Clock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useCurrency } from "@/components/hooks/useCurrency";
+import { RefreshButton } from "@/components/shared/RefreshButton";
 import { CloseTurnModal } from "@/components/turn/CloseTurnModal";
 import { useTurn } from "@/hooks/turn/useTurn";
 import { useCashDrawer } from "@/hooks/useCashDrawer";
@@ -23,7 +24,16 @@ export function ShiftWidget() {
   const [closingTurn, setClosingTurn] = useState(false);
 
   const shiftTranslations = useTranslations("shifts");
-  const { openTurn, openShiftData, closeShift, totalBalance, totalTickets, ticketsLoading } = useTurn();
+  const {
+    openTurn,
+    openShiftData,
+    closeShift,
+    totalBalance,
+    totalTickets,
+    ticketsLoading,
+    metricsRefreshFailed,
+    refreshShiftTickets,
+  } = useTurn();
   const { formatAmount } = useCurrency();
   const { openCashDrawer, openCashDrawerForShiftClose } = useCashDrawer();
   const [openingCashDrawer, setOpeningCashDrawer] = useState(false);
@@ -147,6 +157,22 @@ export function ShiftWidget() {
                   <span>{formatCurrency(openShiftData?.initialAmount ?? 0)}</span>
                 </div>
               </div>
+
+              {metricsRefreshFailed && (
+                <div role="status" className="flex items-start justify-between gap-2 rounded-lg border border-warning-200 bg-warning-50 p-2 text-warning-800">
+                  <div className="flex items-start gap-2 text-xs">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning-600" />
+                    <span>{shiftTranslations("metricsMayBeOutdated")}</span>
+                  </div>
+                  <RefreshButton
+                    size="sm"
+                    aria-label={shiftTranslations("retryMetrics")}
+                    title={shiftTranslations("retryMetrics")}
+                    isLoading={ticketsLoading}
+                    onPress={refreshShiftTickets}
+                  />
+                </div>
+              )}
 
               <RequirePermission allOf={["cash_drawer_open"]}>
                 <Button
