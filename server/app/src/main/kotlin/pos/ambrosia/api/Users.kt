@@ -105,7 +105,7 @@ fun Route.users(
                     email = userInfo.email,
                     phone = userInfo.phone,
                     role = userInfo.role,
-                    roleId = userInfo.role,
+                    roleId = userInfo.roleId,
                     isAdmin = userInfo.isAdmin,
                 )
 

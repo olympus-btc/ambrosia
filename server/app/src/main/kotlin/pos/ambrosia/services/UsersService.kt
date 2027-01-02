@@ -17,6 +17,7 @@ import pos.ambrosia.models.UserIdentity
 import pos.ambrosia.utils.DuplicateUserNameException
 import pos.ambrosia.utils.LastAdminRemovalException
 import pos.ambrosia.utils.LastUserDeletionException
+import pos.ambrosia.utils.RequestValidationException
 import pos.ambrosia.utils.SecretsCipher
 import pos.ambrosia.utils.SecurePinProcessor
 import java.util.UUID
@@ -102,6 +103,7 @@ class UsersService(
                         roleId = row[UsersTable.roleId]?.value?.toString(),
                         email = SecretsCipher.decryptOrNull(row[UsersTable.email], fieldEncryptionKey),
                         phone = SecretsCipher.decryptOrNull(row[UsersTable.phone], fieldEncryptionKey),
+                        isAdmin = row.getOrNull(RolesTable.isAdmin) ?: false,
                     )
                 }
         }
@@ -165,7 +167,14 @@ class UsersService(
                     return@transaction false
                 }
 
-            val entity = UserEntity.findById(uuid) ?: return@transaction false
+            val entity = UserEntity.findById(uuid)?.takeIf { !it.isDeleted } ?: return@transaction false
+
+            val newRole =
+                updatedUser.roleId?.let { roleId ->
+                    val role = findActiveRole(roleId) ?: throw RequestValidationException("Role does not exist: $roleId")
+                    ensureUserRoleChangeKeepsAdmin(id, roleId)
+                    role
+                }
 
             var hasUpdates = false
 
@@ -185,14 +194,8 @@ class UsersService(
                 hasUpdates = true
             }
 
-            updatedUser.roleId?.let { roleId ->
-                val role = findActiveRole(roleId)
-                if (role == null) {
-                    logger.error("Role does not exist: $roleId")
-                    return@transaction false
-                }
-                ensureUserRoleChangeKeepsAdmin(id, roleId)
-                entity.roleId = role.id
+            newRole?.let {
+                entity.roleId = it.id
                 hasUpdates = true
             }
 
