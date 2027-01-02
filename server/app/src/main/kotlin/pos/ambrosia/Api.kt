@@ -45,7 +45,6 @@ import pos.ambrosia.api.configureIngredients
 import pos.ambrosia.api.configureInitialSetup
 import pos.ambrosia.api.configureLogs
 import pos.ambrosia.api.configureLogsWebsocket
-import pos.ambrosia.api.configureOrders
 import pos.ambrosia.api.configureOrdersSync
 import pos.ambrosia.api.configurePaymentWebsocket
 import pos.ambrosia.api.configurePayments
@@ -134,7 +133,6 @@ class Api {
         configureTables()
         configureIngredients()
         configureSuppliers()
-        configureOrders()
         configurePayments()
         configureTickets()
         configureReports()

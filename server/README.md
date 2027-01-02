@@ -35,7 +35,7 @@ This document is a map for contributors: how the app boots, how a request flows 
 2. **`Api.kt`** — the Ktor application module (`Application.module()`). It:
    - loads `AppConfig` and installs core plugins: `ContentNegotiation` (JSON), `CORS`, `WebSockets`, `StatusPages` (via [`handler()`](app/src/main/kotlin/pos/ambrosia/api/Handler.kt))
    - installs `Authentication` with two JWT schemes (see [Authentication](#authentication))
-   - calls one `configure*()` function per feature module to register its routes (e.g. `configureUsers()`, `configureOrders()`, `configureWallet()`, …)
+   - calls one `configure*()` function per feature module to register its routes (e.g. `configureUsers()`, `configureProducts()`, `configureWallet()`, …)
 
 Everything the server can do is reachable from the `configure*()` calls at the bottom of `Api.kt` — that's the index of features.
 
@@ -56,8 +56,8 @@ services/<Feature>Service.kt — business logic: validation, orchestration, talk
 db/DatabaseConnection + raw JDBC — SQL against SQLite (prepared statements, no ORM)
 ```
 
-- **`api/`** — one file per feature/route group (`Users.kt`, `Orders.kt`, `Payments.kt`, `Wallet.kt`, `Tickets.kt`, …). Each exposes a top-level `fun Application.configureX()` that installs its routes, plus a `fun Route.xRoutes(service: XService)` with the actual route definitions. Routes are thin: they decode request bodies into `models/`, enforce authentication/authorization, delegate to a service, and translate results/exceptions into HTTP responses.
-- **`services/`** — one service per feature (`UsersService.kt`, `OrderService.kt`, `PaymentService.kt`, `PhoenixService.kt`, …), holding the actual business rules. Services are where validation, multi-step orchestration, and calls to external systems (Phoenixd, printers, etc.) live.
+- **`api/`** — one file per feature/route group (`Users.kt`, `Products.kt`, `Payments.kt`, `Wallet.kt`, `Tickets.kt`, …). Each exposes a top-level `fun Application.configureX()` that installs its routes, plus a `fun Route.xRoutes(service: XService)` with the actual route definitions. Routes are thin: they decode request bodies into `models/`, enforce authentication/authorization, delegate to a service, and translate results/exceptions into HTTP responses.
+- **`services/`** — one service per feature (`UsersService.kt`, `ProductService.kt`, `PaymentService.kt`, `PhoenixService.kt`, …), holding the actual business rules. Services are where validation, multi-step orchestration, and calls to external systems (Phoenixd, printers, etc.) live.
 - **`models/`** — serializable data classes (`AppModels.kt`, `PhoenixModels.kt`, `TicketData.kt`, `TicketTemplate.kt`) shared between the API layer, services, and JSON (de)serialization.
 - **`db/`** — `DatabaseConnection` is a thread-safe singleton wrapping a single JDBC `Connection` to `~/.Ambrosia-POS/ambrosia.db`.
 - **`utils/`** — cross-cutting helpers: custom exceptions (`Exceptions.kt`), JWT/auth helpers (`AuthUtils.kt`), transaction helpers, PIN hashing, BOLT11 decoding, etc.
