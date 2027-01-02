@@ -83,52 +83,6 @@ class TestCategoriesPermissions:
         logger.info("✓ categories_delete correctly gates DELETE /categories/{id}")
 
 
-class TestIngredientsPermissions:
-    """Permission enforcement tests for /ingredients."""
-
-    @pytest.mark.asyncio
-    async def test_ingredients_read_required_for_get(self, client_factory):
-        """GET /ingredients returns 403 without ingredients_read permission."""
-        no_perm = await client_factory(permissions=BASELINE_PERMISSIONS)
-        assert_status_code(await no_perm.get("/ingredients"), 403)
-
-        with_perm = await client_factory(permissions=["ingredients_read"])
-        assert (await with_perm.get("/ingredients")).status_code != 403
-        logger.info("✓ ingredients_read correctly gates GET /ingredients")
-
-    @pytest.mark.asyncio
-    async def test_ingredients_create_required_for_post(self, client_factory):
-        """POST /ingredients returns 403 without ingredients_create permission."""
-        no_perm = await client_factory(permissions=BASELINE_PERMISSIONS)
-        assert_status_code(await no_perm.post("/ingredients", json={}), 403)
-
-        with_perm = await client_factory(permissions=["ingredients_create"])
-        assert (await with_perm.post("/ingredients", json={})).status_code != 403
-        logger.info("✓ ingredients_create correctly gates POST /ingredients")
-
-    @pytest.mark.asyncio
-    async def test_ingredients_update_required_for_put(self, client_factory):
-        """PUT /ingredients/{id} returns 403 without ingredients_update permission."""
-        no_perm = await client_factory(permissions=BASELINE_PERMISSIONS)
-        assert_status_code(await no_perm.put(f"/ingredients/{DUMMY_ID}", json={}), 403)
-
-        with_perm = await client_factory(permissions=["ingredients_update"])
-        assert (
-            await with_perm.put(f"/ingredients/{DUMMY_ID}", json={})
-        ).status_code != 403
-        logger.info("✓ ingredients_update correctly gates PUT /ingredients/{id}")
-
-    @pytest.mark.asyncio
-    async def test_ingredients_delete_required_for_delete(self, client_factory):
-        """DELETE /ingredients/{id} returns 403 without ingredients_delete permission."""
-        no_perm = await client_factory(permissions=BASELINE_PERMISSIONS)
-        assert_status_code(await no_perm.delete(f"/ingredients/{DUMMY_ID}"), 403)
-
-        with_perm = await client_factory(permissions=["ingredients_delete"])
-        assert (await with_perm.delete(f"/ingredients/{DUMMY_ID}")).status_code != 403
-        logger.info("✓ ingredients_delete correctly gates DELETE /ingredients/{id}")
-
-
 class TestProductsPermissions:
     """Permission enforcement tests for /products."""
 

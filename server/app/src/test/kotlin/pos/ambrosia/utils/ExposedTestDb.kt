@@ -22,22 +22,12 @@ import pos.ambrosia.db.tables.ConfigEntity
 import pos.ambrosia.db.tables.ConfigTable
 import pos.ambrosia.db.tables.CurrencyEntity
 import pos.ambrosia.db.tables.CurrencyTable
-import pos.ambrosia.db.tables.DiningTableEntity
-import pos.ambrosia.db.tables.DiningTablesTable
-import pos.ambrosia.db.tables.DishEntity
-import pos.ambrosia.db.tables.DishesIngredientsTable
-import pos.ambrosia.db.tables.DishesTable
-import pos.ambrosia.db.tables.IngredientEntity
-import pos.ambrosia.db.tables.IngredientSuppliersTable
-import pos.ambrosia.db.tables.IngredientsTable
 import pos.ambrosia.db.tables.InvoiceEntity
 import pos.ambrosia.db.tables.InvoiceLineItemsTable
 import pos.ambrosia.db.tables.InvoicePaymentsTable
 import pos.ambrosia.db.tables.InvoicesTable
-import pos.ambrosia.db.tables.OrderDishEntity
 import pos.ambrosia.db.tables.OrderEntity
 import pos.ambrosia.db.tables.OrderProductsTable
-import pos.ambrosia.db.tables.OrdersDishesTable
 import pos.ambrosia.db.tables.OrdersTable
 import pos.ambrosia.db.tables.PaymentEntity
 import pos.ambrosia.db.tables.PaymentMethodEntity
@@ -68,10 +58,6 @@ import pos.ambrosia.db.tables.RolePermissionsTable
 import pos.ambrosia.db.tables.RolesTable
 import pos.ambrosia.db.tables.ShiftEntity
 import pos.ambrosia.db.tables.ShiftsTable
-import pos.ambrosia.db.tables.SpaceEntity
-import pos.ambrosia.db.tables.SpacesTable
-import pos.ambrosia.db.tables.SupplierEntity
-import pos.ambrosia.db.tables.SuppliersTable
 import pos.ambrosia.db.tables.TaskEntity
 import pos.ambrosia.db.tables.TasksTable
 import pos.ambrosia.db.tables.TicketEntity
@@ -80,7 +66,6 @@ import pos.ambrosia.db.tables.TicketTemplateElementEntity
 import pos.ambrosia.db.tables.TicketTemplateElementsTable
 import pos.ambrosia.db.tables.TicketTemplateEntity
 import pos.ambrosia.db.tables.TicketTemplatesTable
-import pos.ambrosia.db.tables.TicketsDishTable
 import pos.ambrosia.db.tables.TicketsTable
 import pos.ambrosia.db.tables.TimeEntriesTable
 import pos.ambrosia.db.tables.TimeEntryEntity
@@ -105,23 +90,15 @@ object ExposedTestDb {
                 PermissionsTable,
                 RolePermissionsTable,
                 CategoriesTable,
-                DishesTable,
                 OrdersTable,
-                OrdersDishesTable,
                 CurrencyTable,
                 BaseCurrencyTable,
                 ConfigTable,
                 BackupAutomationTable,
                 WalletInvoiceRatesTable,
-                SpacesTable,
-                DiningTablesTable,
-                SuppliersTable,
-                IngredientsTable,
-                IngredientSuppliersTable,
                 PaymentMethodsTable,
                 PaymentsTable,
                 TicketsTable,
-                TicketsDishTable,
                 TicketPaymentsTable,
                 ProductsTable,
                 ProductBundleComponentsTable,
@@ -130,7 +107,6 @@ object ExposedTestDb {
                 ProductOptionValuesTable,
                 ProductVariantsTable,
                 VariantOptionValuesTable,
-                DishesIngredientsTable,
                 ShiftsTable,
                 PrinterConfigsTable,
                 PrinterConfigCashDrawerPaymentMethodsTable,
@@ -188,7 +164,6 @@ object ExposedTestDb {
                 AdminNotificationReceiptsTable,
                 AdminNotificationsTable,
                 ShiftsTable,
-                DishesIngredientsTable,
                 VariantOptionValuesTable,
                 ProductVariantsTable,
                 ProductOptionValuesTable,
@@ -197,23 +172,15 @@ object ExposedTestDb {
                 ProductBundleComponentsTable,
                 ProductsTable,
                 TicketPaymentsTable,
-                TicketsDishTable,
                 TicketsTable,
                 PaymentsTable,
                 PaymentMethodsTable,
-                IngredientSuppliersTable,
-                IngredientsTable,
-                SuppliersTable,
-                DiningTablesTable,
-                SpacesTable,
                 WalletInvoiceRatesTable,
                 BackupAutomationTable,
                 ConfigTable,
                 BaseCurrencyTable,
                 CurrencyTable,
-                OrdersDishesTable,
                 OrdersTable,
-                DishesTable,
                 CategoriesTable,
                 RolePermissionsTable,
                 PermissionsTable,
@@ -329,21 +296,6 @@ object ExposedTestDb {
                         this.type = type
                     }.id.value
                     .toString()
-        }
-
-    fun seedDish(
-        name: String = "Dish",
-        price: Double = 10.0,
-        categoryId: String = seedCategory(),
-    ): String =
-        transaction {
-            DishEntity
-                .new(UUID.randomUUID()) {
-                    this.name = name
-                    this.price = price
-                    this.categoryId = EntityID(UUID.fromString(categoryId), CategoriesTable)
-                }.id.value
-                .toString()
         }
 
     fun seedPermission(
@@ -493,95 +445,6 @@ object ExposedTestDb {
             config.businessType = "store"
             config.businessName = "Test Store"
             config.timezone = timezone
-        }
-    }
-
-    fun seedSpace(name: String = "Patio"): String =
-        transaction {
-            SpaceEntity
-                .new(UUID.randomUUID()) {
-                    this.name = name
-                }.id.value
-                .toString()
-        }
-
-    fun seedDiningTable(
-        name: String = "Table 1",
-        spaceId: String = seedSpace(),
-        status: String = "available",
-    ): String =
-        transaction {
-            DiningTableEntity
-                .new(UUID.randomUUID()) {
-                    this.name = name
-                    this.status = status
-                    this.spaceId = EntityID(UUID.fromString(spaceId), SpacesTable)
-                }.id.value
-                .toString()
-        }
-
-    fun seedSupplier(
-        name: String = "Supplier",
-        contact: String? = null,
-        phone: String? = null,
-        email: String? = null,
-        address: String? = null,
-    ): String =
-        transaction {
-            SupplierEntity
-                .new(UUID.randomUUID()) {
-                    this.name = name
-                    this.contact = contact
-                    this.phone = phone
-                    this.email = email
-                    this.address = address
-                }.id.value
-                .toString()
-        }
-
-    fun seedIngredient(
-        name: String = "Ingredient",
-        categoryId: String = seedCategory(),
-    ): String =
-        transaction {
-            IngredientEntity
-                .new(UUID.randomUUID()) {
-                    this.name = name
-                    this.categoryId = EntityID(UUID.fromString(categoryId), CategoriesTable)
-                }.id.value
-                .toString()
-        }
-
-    fun seedOrderDish(
-        orderId: String,
-        dishId: String,
-        priceAtOrder: Double = 10.0,
-    ): String =
-        transaction {
-            OrderDishEntity
-                .new(UUID.randomUUID()) {
-                    this.orderId = EntityID(UUID.fromString(orderId), OrdersTable)
-                    this.dishId = EntityID(UUID.fromString(dishId), DishesTable)
-                    this.priceAtOrder = priceAtOrder
-                }.id.value
-                .toString()
-        }
-
-    fun seedIngredientSupplier(
-        supplierId: String,
-        ingredientId: String,
-        date: String = "2024-01-01T00:00:00",
-        totalCost: Double = 10.0,
-        quantity: Double = 1.0,
-    ) {
-        transaction {
-            IngredientSuppliersTable.insert {
-                it[IngredientSuppliersTable.supplierId] = EntityID(UUID.fromString(supplierId), SuppliersTable)
-                it[IngredientSuppliersTable.ingredientId] = EntityID(UUID.fromString(ingredientId), IngredientsTable)
-                it[IngredientSuppliersTable.date] = date
-                it[IngredientSuppliersTable.totalCost] = totalCost
-                it[IngredientSuppliersTable.quantity] = quantity
-            }
         }
     }
 
@@ -888,20 +751,6 @@ object ExposedTestDb {
                 }.id.value
                 .toString()
         }
-
-    fun seedDishIngredient(
-        dishId: String,
-        ingredientId: String,
-        quantity: Double = 1.0,
-    ) {
-        transaction {
-            DishesIngredientsTable.insert {
-                it[DishesIngredientsTable.dishId] = EntityID(UUID.fromString(dishId), DishesTable)
-                it[DishesIngredientsTable.ingredientId] = EntityID(UUID.fromString(ingredientId), IngredientsTable)
-                it[DishesIngredientsTable.quantity] = quantity
-            }
-        }
-    }
 
     fun seedPrinterConfig(
         printerType: String = "KITCHEN",

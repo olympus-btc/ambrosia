@@ -203,87 +203,6 @@ data class UpsertRoleRequest(
     }
 }
 
-@Serializable data class Space(
-    val id: String? = null,
-    val name: String,
-) {
-    init {
-        requireMaxLength(name, 255, "name")
-    }
-}
-
-@Serializable
-data class Table(
-    val id: String? = null,
-    val name: String,
-    val status: String? = null,
-    val spaceId: String,
-    val orderId: String? = null,
-) {
-    init {
-        requireMaxLength(name, 255, "name")
-        requireMaxLength(status, 20, "status")
-    }
-}
-
-@Serializable
-data class Dish(
-    val id: String? = null,
-    val name: String,
-    val price: Double,
-    val categoryId: String,
-) {
-    init {
-        requireMaxLength(name, 255, "name")
-    }
-}
-
-@Serializable
-data class Ingredient(
-    val id: String? = null,
-    val name: String,
-    val categoryId: String,
-    val quantity: Double,
-    val unit: String,
-    val lowStockThreshold: Double,
-    val costPerUnit: Double,
-) {
-    init {
-        requireMaxLength(name, 255, "name")
-        requireMaxLength(unit, 20, "unit")
-    }
-}
-
-@Serializable
-data class Supplier(
-    val id: String? = null,
-    val name: String,
-    val contact: String,
-    val phone: String,
-    val email: String,
-    val address: String,
-) {
-    init {
-        requireMaxLength(name, 255, "name")
-        requireMaxLength(contact, 255, "contact")
-        requireMaxLength(phone, 50, "phone")
-        requireMaxLength(email, 255, "email")
-        requireMaxLength(address, 500, "address")
-    }
-}
-
-@Serializable
-data class Order(
-    val id: String? = null,
-    val userId: String,
-    val tableId: String? = null,
-    val status: String,
-    val total: Double,
-    val discountAmount: Double = 0.0,
-    val tipAmount: Double = 0.0,
-    val createdAt: String,
-)
-
 @Serializable
 data class OrderItem(
     val productName: String,
@@ -326,32 +245,6 @@ data class OrderWithPaymentFilters(
     val sortBy: String? = null,
     val sortOrder: String? = null,
 )
-
-@Serializable
-data class OrderDish(
-    val id: String? = null,
-    val orderId: String,
-    val dishId: String,
-    val priceAtOrder: Double,
-    val notes: String? = null,
-    val status: String,
-    val shouldPrepare: Boolean,
-) {
-    init {
-        requireMaxLength(notes, 500, "notes")
-    }
-}
-
-@Serializable
-data class AddOrderDishRequest(
-    val dishId: String,
-    val priceAtOrder: Double,
-    val notes: String? = null,
-) {
-    init {
-        requireMaxLength(notes, 500, "notes")
-    }
-}
 
 @Serializable
 data class Payment(

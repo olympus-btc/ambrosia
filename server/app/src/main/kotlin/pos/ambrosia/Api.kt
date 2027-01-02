@@ -37,15 +37,12 @@ import pos.ambrosia.api.configureCheckout
 import pos.ambrosia.api.configureClients
 import pos.ambrosia.api.configureConfig
 import pos.ambrosia.api.configureCurrency
-import pos.ambrosia.api.configureDishes
 import pos.ambrosia.api.configureFreelanceInvoices
 import pos.ambrosia.api.configureFreelanceReports
 import pos.ambrosia.api.configureHealth
-import pos.ambrosia.api.configureIngredients
 import pos.ambrosia.api.configureInitialSetup
 import pos.ambrosia.api.configureLogs
 import pos.ambrosia.api.configureLogsWebsocket
-import pos.ambrosia.api.configureOrders
 import pos.ambrosia.api.configureOrdersSync
 import pos.ambrosia.api.configurePaymentWebsocket
 import pos.ambrosia.api.configurePayments
@@ -61,11 +58,8 @@ import pos.ambrosia.api.configureRoles
 import pos.ambrosia.api.configureRouting
 import pos.ambrosia.api.configureSecrets
 import pos.ambrosia.api.configureShifts
-import pos.ambrosia.api.configureSpaces
 import pos.ambrosia.api.configureStoreOrders
-import pos.ambrosia.api.configureSuppliers
 import pos.ambrosia.api.configureSystem
-import pos.ambrosia.api.configureTables
 import pos.ambrosia.api.configureTasks
 import pos.ambrosia.api.configureTicketTemplates
 import pos.ambrosia.api.configureTickets
@@ -128,13 +122,7 @@ class Api {
         configureUsers()
         configureRoles()
         configurePermissions()
-        configureDishes()
         configureUploads()
-        configureSpaces()
-        configureTables()
-        configureIngredients()
-        configureSuppliers()
-        configureOrders()
         configurePayments()
         configureTickets()
         configureReports()
